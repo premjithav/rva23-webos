@@ -1,0 +1,28 @@
+# Development Roadmap
+
+Rules: one phase at a time; a phase merges to `development` only when
+its acceptance criteria have *executed evidence*; blockers are recorded
+here, not worked around silently.
+
+| Phase | Goal | Status | Acceptance criteria (evidence required) |
+|---|---|---|---|
+| 0 | Repository analysis & architecture | **Complete (2026-12-20), awaiting approval** | `repository-evaluation.md`, `architecture.md`, `bootflow.md`, `memory-map.md`, `isa-support.md`, this roadmap, pinned revisions, risk list (R1–R6) |
+| 1 | QEMU-WASM build at pinned `0ef7b4e` (QEMU 8.2, Emscripten 3.1.50) | Not started | Clean-machine Docker build from repo instructions; WASM+JS artifacts produced; module loads in desktop Chrome/Firefox/Safari; QEMU starts without crashing; build log committed to dev log |
+| 2 | RV64 bare-metal execution | Not started | Browser console shows guest firmware output; keyboard input reaches guest; VM start/stop/reset controls work repeatedly |
+| 3 | Real Linux boot | Not started | OpenSBI banner; kernel init; DTB correct; initramfs mounts; BusyBox shell; in-guest `uname -a`, `/proc/cpuinfo`, `/proc/meminfo`, `/proc/interrupts`, `ls /`, `free` captured |
+| 4 | Framebuffer | Not started | Linux graphical output in browser canvas; keyboard+mouse work; display updates; serial console unaffected |
+| 5 | Lightweight GUI | Not started | Real Linux processes power desktop/launcher/terminal/file-manager/editor; file ops persist in guest |
+| 6 | Incremental RVA23 | Not started | Extension manifest with per-extension test evidence against RVA23U64 then RVA23S64; upstream-QEMU rebase decision recorded; **no compliance claim without ACT evidence** |
+| 7 | Engineering debugger | Not started | Read-only regs/PC/privilege/CSRs/SATP/memory/IRQs/SBI trace/boot timeline from live guest |
+| 8 | Optimization & release | Not started | Measured boot time/size budgets, browser matrix, regression CI, GitHub Pages live demo, known-limitations doc |
+
+## Known blockers / open decisions
+
+- **D1 (Phase 1):** Docker/Emscripten build of the 2025-pinned
+  qemu-wasm may need host fixes — resolve inside Phase 1 scope only.
+- **D2 (Phase 4):** framebuffer device choice (virtio-gpu vs custom
+  MMIO + simplefb) — decide from a Phase 4 spike, record in
+  `memory-map.md`.
+- **D3 (Phase 6):** rebase target — upstream QEMU release to pin for
+  RVA23 profiles (v11.1.x at time of writing), and how much of the
+  ktock patch set still applies. Go/no-go gate before Phase 6 coding.
