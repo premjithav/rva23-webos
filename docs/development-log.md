@@ -37,3 +37,14 @@ design. Doc validation via `scripts/check-docs.sh` (see CI).
 
 **Next steps:** approval of Phase 0 findings → Phase 1 (Docker build
 environment + reproduce qemu-wasm riscv64 build at the pinned revision).
+
+## 2026-12-21 — Phase 0 approved & merged; Phase 1 started
+
+- Phase 0 findings **approved by project lead**; PR #1
+  (`phase-00-architecture` → `development`) merged as `4f05d02`.
+  CI (`validate`) passed on the phase branch.
+- Created `phase-01-qemu-wasm` branch from merged `development`.
+- Phase 1 scope (next): Docker/Emscripten 3.1.50 environment at the
+  pinned qemu-wasm revision `0ef7b4e`, then build
+  `qemu-system-riscv64` (riscv64-softmmu) and validate it loads/runs
+  in a desktop browser. No build results claimed yet.
