@@ -37,3 +37,55 @@ design. Doc validation via `scripts/check-docs.sh` (see CI).
 
 **Next steps:** approval of Phase 0 findings → Phase 1 (Docker build
 environment + reproduce qemu-wasm riscv64 build at the pinned revision).
+
+## 2026-12-21 — Phase 0 approved & merged; Phase 1 started
+
+- Phase 0 findings **approved by project lead**; PR #1
+  (`phase-00-architecture` → `development`) merged as `4f05d02`.
+  CI (`validate`) passed on the phase branch.
+- Created `phase-01-qemu-wasm` branch from merged `development`.
+- Phase 1 scope (next): Docker/Emscripten 3.1.50 environment at the
+  pinned qemu-wasm revision `0ef7b4e`, then build
+  `qemu-system-riscv64` (riscv64-softmmu) and validate it loads/runs
+  in a desktop browser. No build results claimed yet.
+
+## 2026-12-21 — Phase 1: QEMU-WASM build succeeded; browser-validated
+
+**Build** (`scripts/build-qemu-wasm.sh`, submodule pinned `0ef7b4e`):
+
+- Attempt 1: Dockerfile zlib URL 404 → patch `0001` (fossils `.tar.gz`).
+- Attempt 2: same step, tar flag still `xJC` for gzip → patch `0001`
+  corrected to `xzC`.
+- Attempt 3: nested heredocs silently create no file under current
+  Docker/BuildKit (minimal repro verified) → patch `0002` replaces
+  them with equivalent `printf` commands (contents verified).
+- Attempt 4: patch application order bug in our own series
+  (0002 had been generated atop 0001) → regenerated clean.
+- Attempt 5: Docker image built fully; QEMU configure failed at
+  meson `dtc` wrap `git init` inside the read-only source mount →
+  script now mounts the submodule writable (documented deviation).
+- **Attempt 6: SUCCESS** — `[1432/1432] Linking target
+  qemu-system-riscv64`, `BUILD OK`. Artifacts in `emulator/build/`
+  (git-ignored): JS glue 223K, **WASM 40M**, worker 5.9K;
+  SHA256SUMS recorded in the build log.
+
+**Browser validation (headless Chrome, x86_64 Linux host):**
+
+- Harness adapted from upstream `examples/riscv64` (xterm + xterm-pty),
+  bare boot: `-machine virt -m 256M -nographic -nic none`, OpenSBI
+  `fw_dynamic` preloaded to `/pack/`.
+- Required serving fixes discovered: **COOP/COEP headers**
+  (`SharedArrayBuffer is not defined` otherwise) and a **JavaScript
+  MIME type for the extensionless glue file**.
+- Result: module instantiates, QEMU starts, **OpenSBI boot output
+  visible** (Boot HART 0, rv64imafdch, PMP domains, Next Mode S-mode) —
+  screenshot `docs/evidence/phase1-opensbi-browser.png`.
+- Not yet tested: Firefox, Safari, or a physical desktop Chrome
+  session. No Linux kernel was booted (Phase 3).
+
+**Also added:** placeholder console page at `browser/public/index.html`
+(deployed copy at premjith.in/rva23/) and CI checks for it here and
+in the premjithav.github.io repo.
+
+**Next steps:** Phase 1 PR (this branch → `development`) after review;
+then Phase 2 (bare-metal UART firmware + browser console product page).

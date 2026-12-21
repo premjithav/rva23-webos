@@ -16,6 +16,8 @@ grep -qi "RVA23" docs/isa-support.md || { echo "isa-support.md lacks RVA23"; fai
 grep -q "0x8000_0000" docs/memory-map.md || { echo "memory-map.md lacks DRAM base"; fail=1; }
 grep -q "not.*compliance\|no compliance claim\|never.*compliance" docs/isa-support.md -i \
   || { echo "isa-support.md lacks the compliance disclaimer"; fail=1; }
+grep -q "placeholder" browser/public/index.html \
+  || { echo "browser/public/index.html dummy console missing placeholder marker"; fail=1; }
 
 if [ "$fail" -ne 0 ]; then echo "check-docs: FAILED"; exit 1; fi
 echo "check-docs: OK"
