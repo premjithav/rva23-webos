@@ -9,3 +9,5 @@ browser/public/load.js
 
 firmware/baremetal/hello.elf
 firmware/baremetal/hello-ima.elf
+
+firmware/smode/smode.elf

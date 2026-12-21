@@ -122,3 +122,23 @@ test('bare-metal UART firmware (rv64ima) boots and echoes input', () => {
   assert.match(m.output, /HELLO2/);
   assert.match(m.output, /> $/m);
 });
+
+test('S-mode payload: M-shim SBI timer, Sv39 paging, timer interrupts', () => {
+  const elf = new URL('../firmware/smode/smode.elf', import.meta.url).pathname;
+  if (!existsSync(elf)) {
+    execSync(
+      'riscv64-unknown-elf-gcc -march=rv64ima_zicsr_zifencei -mabi=lp64 -mcmodel=medany ' +
+      '-nostdlib -nostartfiles -static -T firmware/baremetal/link.ld ' +
+      '-o firmware/smode/smode.elf firmware/smode/start.S firmware/smode/smode.c',
+      { cwd: new URL('..', import.meta.url).pathname, stdio: 'inherit' },
+    );
+  }
+  const m = new Machine({ ramSize: 16 * 1024 * 1024 });
+  m.loadElf(readFileSync(elf));
+  m.run(8000000);
+  assert.equal(m.cpu.halted, false);
+  assert.match(m.output, /S-mode hello/);
+  assert.match(m.output, /paging on/);
+  assert.match(m.output, /TIMER OK/);
+  assert.equal(m.view.getUint32(0x2000, true), 3); // ticks variable
+});
