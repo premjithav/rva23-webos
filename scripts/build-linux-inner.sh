@@ -16,7 +16,7 @@ apt-get install -y -qq gcc-riscv64-linux-gnu gcc-riscv64-unknown-elf \
 mkdir -p firmware/build kernel/build rootfs/build
 
 echo "== OpenSBI fw_dynamic (generic) =="
-make -C firmware/opensbi PLATFORM=generic CROSS_COMPILE=riscv64-unknown-elf- -j"$JOBS" > /tmp/opensbi.log 2>&1 || { tail -30 /tmp/opensbi.log; exit 1; }
+make -C firmware/opensbi PLATFORM=generic CROSS_COMPILE=riscv64-linux-gnu- -j"$JOBS" > /tmp/opensbi.log 2>&1 || { tail -30 /tmp/opensbi.log; exit 1; }
 cp firmware/opensbi/build/platform/generic/firmware/fw_dynamic.bin firmware/build/
 cp firmware/opensbi/build/platform/generic/firmware/fw_dynamic.elf firmware/build/ 2>/dev/null || true
 
