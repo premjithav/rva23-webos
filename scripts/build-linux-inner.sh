@@ -21,7 +21,7 @@ cp firmware/opensbi/build/platform/generic/firmware/fw_dynamic.bin firmware/buil
 cp firmware/opensbi/build/platform/generic/firmware/fw_dynamic.elf firmware/build/ 2>/dev/null || true
 
 echo "== M-shim (linuxboot) =="
-riscv64-unknown-elf-gcc -march=rv64ima_zicsr_zifencei -mabi=lp64 -mcmodel=medany \
+riscv64-linux-gnu-gcc -march=rv64ima_zicsr_zifencei -mabi=lp64 -mcmodel=medany \
   -nostdlib -nostartfiles -static -T firmware/baremetal/link.ld \
   -o firmware/build/fw-shim.elf firmware/linuxboot/start.S
 
@@ -52,7 +52,8 @@ fi
 make -C "/tmp/$BB" ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- defconfig >/dev/null
 sed -i 's/^# CONFIG_STATIC is not set/CONFIG_STATIC=y/' "/tmp/$BB/.config"
 grep -q '^CONFIG_STATIC=y' "/tmp/$BB/.config" || echo 'CONFIG_STATIC=y' >> "/tmp/$BB/.config"
-make -C "/tmp/$BB" ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- olddefconfig >/dev/null
+yes "" | make -C "/tmp/$BB" ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- oldconfig >/dev/null 2>&1 || true
+grep -q '^CONFIG_STATIC=y' "/tmp/$BB/.config" || { echo "busybox CONFIG_STATIC not set"; exit 1; }
 make -C "/tmp/$BB" ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- -j"$JOBS" > /tmp/busybox.log 2>&1 || { tail -30 /tmp/busybox.log; exit 1; }
 ROOTFS=/work/rootfs/build/rootfs
 rm -rf "$ROOTFS"; mkdir -p "$ROOTFS"
