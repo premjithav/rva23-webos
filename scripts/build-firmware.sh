@@ -7,7 +7,7 @@ SRC="$ROOT/firmware/baremetal"
 CC="${RISCV_CC:-riscv64-unknown-elf-gcc}"
 command -v "$CC" >/dev/null || { echo "error: $CC not found (set RISCV_CC)" >&2; exit 1; }
 
-"$CC" -march=rv64imac -mabi=lp64 -nostdlib -nostartfiles -static \
+"$CC" -march=rv64imac -mabi=lp64 -mcmodel=medany -nostdlib -nostartfiles -static \
   -T "$SRC/link.ld" -o "$SRC/hello.elf" "$SRC/start.S" "$SRC/main.c"
 
 echo "built $SRC/hello.elf"
