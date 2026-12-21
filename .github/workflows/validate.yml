@@ -20,3 +20,5 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq gcc-riscv64-unknown-elf
           bash scripts/build-firmware.sh
+      - name: JS emulator tests (Phase 3A)
+        run: node --test tests/js-emulator.test.mjs

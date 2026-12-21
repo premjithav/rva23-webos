@@ -8,3 +8,4 @@ browser/public/out.data
 browser/public/load.js
 
 firmware/baremetal/hello.elf
+firmware/baremetal/hello-ima.elf
