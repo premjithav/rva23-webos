@@ -28,7 +28,13 @@ with a `SHA256SUMS` manifest. Source patches go in
   `zlib-1.3.1.tar.xz` from `zlib.net`, which now returns 404 (verified
   2026-12-21; build failed at that step). The patch switches to the
   same release at `zlib.net/fossils/zlib-$ZLIB_VERSION.tar.gz`
-  (verified HTTP 200, application/x-gzip).
+  (verified HTTP 200, application/x-gzip) and the tar flag to `xzC`.
+- `0002-replace-nested-heredocs-with-printf.patch` — the Dockerfile's
+  three nested-heredoc `RUN` blocks (glib stub, meson wrapper,
+  cross file) silently create **no file** under current Docker/
+  BuildKit (verified with a minimal repro; build then fails at
+  `emcc -c res_query.c`). The patch replaces them with `printf`
+  commands producing identical contents (verified locally).
 
 ## Verification (Phase 1 acceptance)
 
