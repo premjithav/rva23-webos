@@ -1,0 +1,17 @@
+name: validate
+
+# Fast pull-request checks only. Full builds (QEMU-WASM, kernel) are
+# intentionally NOT run on every PR — see docs/development-roadmap.md.
+
+on:
+  pull_request:
+  push:
+    branches: [development, "phase-*"]
+
+jobs:
+  docs-and-structure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Phase 0 documentation set
+        run: bash scripts/check-docs.sh
