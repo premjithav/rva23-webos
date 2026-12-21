@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RVA23 WebOS — Browser-based RISC-V Linux (in development)</title>
+<meta name="description" content="RVA23 WebOS: a browser-based RISC-V virtual application processor booting real Linux via QEMU compiled to WebAssembly. Phase 1 QEMU-WASM build validated — product console coming in Phase 2.">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://premjith.in/rva23/">
+<style>
+  :root{--bg:#0b0e14;--text:#e8eefc;--muted:#9aa7c7;--accent:#38e1ff;--line:#1c2745;--term:#04060d;--green:#a7f3b8;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;--mono:ui-monospace,Menlo,Consolas,monospace}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);line-height:1.6}
+  main{max-width:760px;margin:0 auto;padding:clamp(2.5rem,8vh,5rem) 1.25rem 3rem}
+  h1{font-size:1.9rem;margin:0 0 .3rem}
+  .sub{color:var(--muted);margin:0 0 1.4rem}
+  .pill{display:inline-block;font-family:var(--mono);font-size:.78rem;color:var(--accent);border:1px solid var(--line);border-radius:999px;padding:.25rem .75rem;margin-bottom:1.2rem}
+  .term{background:var(--term);border:1px solid var(--line);border-radius:12px;padding:1rem 1.1rem;font-family:var(--mono);font-size:.9rem;color:var(--green);min-height:180px;white-space:pre-wrap}
+  .dim{color:var(--muted)}
+  button{margin-top:1rem;font:600 .95rem var(--sans);padding:.65rem 1.2rem;border-radius:10px;border:1px solid var(--line);background:rgba(16,22,44,.9);color:var(--muted);cursor:not-allowed}
+  .links{margin-top:1.4rem;color:var(--muted);font-size:.92rem}
+  a{color:var(--accent)}
+</style>
+</head>
+<body>
+<main>
+  <h1>RVA23 WebOS</h1>
+  <p class="sub">A browser-based RISC-V application processor running real Linux — QEMU compiled to WebAssembly, entirely on your machine.</p>
+  <span class="pill">Phase 1 · QEMU-WASM build validated in browser</span>
+  <div class="term" aria-label="Virtual machine console (placeholder)">$ qemu-system-riscv64 -machine virt -m 256M -nographic
+<span class="dim">[console] QEMU-WASM build validated — OpenSBI boots in a desktop browser (Phase 1).
+[console] Product console arrives in Phase 2; a real Linux boot in Phase 3.
+[console] Nothing is emulated on this page yet — this is a placeholder.</span></div>
+  <button disabled title="Available after Phase 1 build validation">▶ Start Virtual Machine (coming soon)</button>
+  <p class="links">
+    <a href="https://github.com/premjithav/rva23-webos">GitHub repository ↗</a> ·
+    <a href="https://github.com/premjithav/rva23-webos/blob/phase-01-qemu-wasm/docs/development-roadmap.md">Roadmap ↗</a> ·
+    <a href="../">premjith.in home</a>
+  </p>
+</main>
+</body>
+</html>
