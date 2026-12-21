@@ -11,3 +11,8 @@ firmware/baremetal/hello.elf
 firmware/baremetal/hello-ima.elf
 
 firmware/smode/smode.elf
+
+kernel/linux/
+firmware/build/
+kernel/build/
+rootfs/build/
