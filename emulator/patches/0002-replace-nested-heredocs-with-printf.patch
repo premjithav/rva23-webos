@@ -1,18 +1,9 @@
 Replace nested-heredoc RUN blocks with printf equivalents: nested RUN <<EOF/cat <<EOT silently creates no file under current Docker/BuildKit (verified with a minimal repro), so res_query.c was missing at the emcc step. printf versions produce identical file contents (verified locally).
 
 diff --git a/Dockerfile b/Dockerfile
-index 183b2c5..6edcc33 100644
+index 183b2c5..c16ca04 100644
 --- a/Dockerfile
 +++ b/Dockerfile
-@@ -34,7 +34,7 @@ RUN mkdir -p $TARGET
- FROM build-base AS zlib-emscripten-dev
- ARG ZLIB_VERSION
- RUN mkdir -p /zlib
--RUN curl -Ls https://zlib.net/zlib-$ZLIB_VERSION.tar.xz | tar xJC /zlib --strip-components=1
-+RUN curl -Ls https://zlib.net/fossils/zlib-$ZLIB_VERSION.tar.gz | tar xzC /zlib --strip-components=1
- WORKDIR /zlib
- RUN emconfigure ./configure --prefix=$TARGET --static
- RUN make install
 @@ -56,16 +56,7 @@ ARG GLIB_VERSION
  ARG GLIB_MINOR_VERSION
  RUN mkdir -p /stub
