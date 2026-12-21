@@ -60,7 +60,7 @@
             interrupts-extended = <&cpu0_intc 7>, <&cpu0_intc 3>;
         };
 
-        plic@0c000000 {
+        plic: plic@0c000000 {
             compatible = "sifive,plic-1.0.0", "riscv,plic0";
             reg = <0x00000000 0x0c000000 0x00000000 0x04000000>;
             riscv,ndev = <32>;
