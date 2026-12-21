@@ -41,7 +41,11 @@ echo "== docker build $IMAGE =="
 docker build -t "$IMAGE" "$SRC"
 
 docker rm -f "$CONT" >/dev/null 2>&1 || true
-docker run -d --name "$CONT" -v "$SRC:/qemu:ro" "$IMAGE" >/dev/null
+# NOTE: upstream README mounts :ro, but QEMU 8.2's meson dtc wrap does a
+# `git init dtc` inside the source tree during configure and fails on a
+# read-only mount (verified in attempt 5). Mount writable instead; the
+# dtc wrap download lands as untracked content in the submodule tree.
+docker run -d --name "$CONT" -v "$SRC:/qemu" "$IMAGE" >/dev/null
 
 # Upstream riscv64 recipe flags (README "For building qemu-system-riscv64").
 EXTRA_CFLAGS="-O3 -g -Wno-error=unused-command-line-argument -matomics -mbulk-memory -DNDEBUG -DG_DISABLE_ASSERT -D_GNU_SOURCE -sASYNCIFY=1 -pthread -sPROXY_TO_PTHREAD=1 -sFORCE_FILESYSTEM -sALLOW_TABLE_GROWTH -sTOTAL_MEMORY=2300MB -sWASM_BIGINT -sMALLOC=mimalloc --js-library=/build/node_modules/xterm-pty/emscripten-pty.js -sEXPORT_ES6=1 -sASYNCIFY_IMPORTS=ffi_call_js"

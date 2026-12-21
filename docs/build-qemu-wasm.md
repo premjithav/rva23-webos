@@ -20,8 +20,11 @@ upstream's flags (`-pthread -sPROXY_TO_PTHREAD=1 -sASYNCIFY=1
 library), then `emmake make qemu-system-riscv64`.
 
 Adaptations vs upstream README: parallel jobs capped via `JOBS`
-(default 6) and artifacts copied to `emulator/build/` (git-ignored)
-with a `SHA256SUMS` manifest. Source patches go in
+(default 6), artifacts copied to `emulator/build/` (git-ignored)
+with a `SHA256SUMS` manifest, and the source mounted **writable**
+instead of `:ro` — QEMU 8.2's meson `dtc` wrap runs `git init dtc`
+inside the source tree at configure time and fails on a read-only
+mount (verified in build attempt 5, 2026-12-21). Source patches go in
 `emulator/patches/` as a numbered series applied by the build script:
 
 - `0001-fix-zlib-download-url.patch` — the pinned Dockerfile fetches
