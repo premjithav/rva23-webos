@@ -25,6 +25,18 @@ fi
 mkdir -p "$OUT"
 echo "== qemu-wasm @ $actual (QEMU $(cat "$SRC/VERSION")) =="
 
+echo "== applying emulator/patches/*.patch =="
+for p in "$ROOT"/emulator/patches/*.patch; do
+  [ -e "$p" ] || continue
+  if git -C "$SRC" apply --check "$p" 2>/dev/null; then
+    git -C "$SRC" apply "$p"; echo "applied: $(basename "$p")"
+  elif git -C "$SRC" apply --reverse --check "$p" 2>/dev/null; then
+    echo "already applied: $(basename "$p")"
+  else
+    echo "error: patch does not apply cleanly: $p" >&2; exit 1
+  fi
+done
+
 echo "== docker build $IMAGE =="
 docker build -t "$IMAGE" "$SRC"
 

@@ -21,9 +21,14 @@ library), then `emmake make qemu-system-riscv64`.
 
 Adaptations vs upstream README: parallel jobs capped via `JOBS`
 (default 6) and artifacts copied to `emulator/build/` (git-ignored)
-with a `SHA256SUMS` manifest. No source patches in Phase 1 unless the
-build proves one necessary — any patch goes in `emulator/patches/`
-with a numbered filename and a note in the dev log.
+with a `SHA256SUMS` manifest. Source patches go in
+`emulator/patches/` as a numbered series applied by the build script:
+
+- `0001-fix-zlib-download-url.patch` — the pinned Dockerfile fetches
+  `zlib-1.3.1.tar.xz` from `zlib.net`, which now returns 404 (verified
+  2026-12-21; build failed at that step). The patch switches to the
+  same release at `zlib.net/fossils/zlib-$ZLIB_VERSION.tar.gz`
+  (verified HTTP 200, application/x-gzip).
 
 ## Verification (Phase 1 acceptance)
 
