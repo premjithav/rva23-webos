@@ -15,3 +15,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate Phase 0 documentation set
         run: bash scripts/check-docs.sh
+      - name: Build bare-metal firmware (Phase 2)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-riscv64-unknown-elf
+          bash scripts/build-firmware.sh

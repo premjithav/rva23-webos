@@ -8,7 +8,7 @@ here, not worked around silently.
 |---|---|---|---|
 | 0 | Repository analysis & architecture | **Complete — merged 2026-12-21 (PR #1, merge `4f05d02`)** | `repository-evaluation.md`, `architecture.md`, `bootflow.md`, `memory-map.md`, `isa-support.md`, this roadmap, pinned revisions, risk list (R1–R6) |
 | 1 | QEMU-WASM build at pinned `0ef7b4e` (QEMU 8.2, Emscripten 3.1.50) | **Complete — merged 2026-12-21 (PR #2, merge `0090059`); Chrome-validated, Firefox/Safari not yet tested** | Clean-machine Docker build from repo instructions; WASM+JS artifacts produced; module loads in desktop Chrome/Firefox/Safari; QEMU starts without crashing; build log committed to dev log |
-| 2 | RV64 bare-metal execution | **In progress (started 2026-12-21)** | Browser console shows guest firmware output; keyboard input reaches guest; VM start/stop/reset controls work repeatedly |
+| 2 | RV64 bare-metal execution | **Complete 2026-12-21 (Chrome-validated; Firefox/Safari untested) — PR pending** | Browser console shows guest firmware output; keyboard input reaches guest; VM start/stop/reset controls work repeatedly |
 | 3 | Real Linux boot | Not started | OpenSBI banner; kernel init; DTB correct; initramfs mounts; BusyBox shell; in-guest `uname -a`, `/proc/cpuinfo`, `/proc/meminfo`, `/proc/interrupts`, `ls /`, `free` captured |
 | 4 | Framebuffer | Not started | Linux graphical output in browser canvas; keyboard+mouse work; display updates; serial console unaffected |
 | 5 | Lightweight GUI | Not started | Real Linux processes power desktop/launcher/terminal/file-manager/editor; file ops persist in guest |
