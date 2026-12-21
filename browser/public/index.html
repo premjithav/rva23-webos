@@ -3,41 +3,101 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RVA23 WebOS — Browser-based RISC-V Linux (in development)</title>
-<meta name="description" content="RVA23 WebOS: a browser-based RISC-V virtual application processor booting real Linux via QEMU compiled to WebAssembly. Phase 1 QEMU-WASM build validated — product console coming in Phase 2.">
+<title>RVA23 WebOS — Browser RISC-V Console (Phase 2)</title>
+<meta name="description" content="Run a bare-metal RV64 program in your browser via QEMU compiled to WebAssembly: serial console, keyboard input, VM start/stop/reset. Phase 2 console — Linux boot arrives in Phase 3.">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="https://premjith.in/rva23/">
+<link rel="stylesheet" href="./vendor/xterm.css">
 <style>
-  :root{--bg:#0b0e14;--text:#e8eefc;--muted:#9aa7c7;--accent:#38e1ff;--line:#1c2745;--term:#04060d;--green:#a7f3b8;
+  :root{--bg:#0b0e14;--text:#e8eefc;--muted:#9aa7c7;--accent:#38e1ff;--line:#1c2745;--term:#04060d;
     --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;--mono:ui-monospace,Menlo,Consolas,monospace}
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);line-height:1.6}
-  main{max-width:760px;margin:0 auto;padding:clamp(2.5rem,8vh,5rem) 1.25rem 3rem}
+  main{max-width:900px;margin:0 auto;padding:clamp(2rem,6vh,4rem) 1.25rem 3rem}
   h1{font-size:1.9rem;margin:0 0 .3rem}
-  .sub{color:var(--muted);margin:0 0 1.4rem}
-  .pill{display:inline-block;font-family:var(--mono);font-size:.78rem;color:var(--accent);border:1px solid var(--line);border-radius:999px;padding:.25rem .75rem;margin-bottom:1.2rem}
-  .term{background:var(--term);border:1px solid var(--line);border-radius:12px;padding:1rem 1.1rem;font-family:var(--mono);font-size:.9rem;color:var(--green);min-height:180px;white-space:pre-wrap}
-  .dim{color:var(--muted)}
-  button{margin-top:1rem;font:600 .95rem var(--sans);padding:.65rem 1.2rem;border-radius:10px;border:1px solid var(--line);background:rgba(16,22,44,.9);color:var(--muted);cursor:not-allowed}
-  .links{margin-top:1.4rem;color:var(--muted);font-size:.92rem}
+  .sub{color:var(--muted);margin:0 0 1.2rem}
+  .bar{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin-bottom:1rem}
+  button{font:600 .95rem var(--sans);padding:.6rem 1.1rem;border-radius:10px;border:1px solid var(--line);background:rgba(16,22,44,.9);color:var(--text);cursor:pointer}
+  button.primary{background:linear-gradient(92deg,#12b8dd,#2a7fff);color:#02141c;border-color:transparent}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .pill{font-family:var(--mono);font-size:.78rem;color:var(--accent);border:1px solid var(--line);border-radius:999px;padding:.25rem .75rem}
+  #terminal{background:#000;border:1px solid var(--line);border-radius:12px;min-height:380px;padding:.4rem}
+  .note{color:var(--muted);font-size:.88rem;margin-top:.8rem}
   a{color:var(--accent)}
 </style>
+<script>
+  // Cross-origin isolation via service worker (needed for the pthread
+  // WASM build's SharedArrayBuffer). Reloads once after takeover.
+  if (!window.crossOriginIsolated && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./coi-serviceworker.js').then((reg) => {
+      if (!navigator.serviceWorker.controller && !sessionStorage.getItem('coi-reloaded')) {
+        sessionStorage.setItem('coi-reloaded', '1');
+        reg.addEventListener('updatefound', () => location.reload());
+        setTimeout(() => { if (!navigator.serviceWorker.controller) location.reload(); }, 1500);
+      }
+    }).catch(() => {});
+  }
+</script>
 </head>
 <body>
 <main>
   <h1>RVA23 WebOS</h1>
-  <p class="sub">A browser-based RISC-V application processor running real Linux — QEMU compiled to WebAssembly, entirely on your machine.</p>
-  <span class="pill">Phase 1 · QEMU-WASM build validated in browser</span>
-  <div class="term" aria-label="Virtual machine console (placeholder)">$ qemu-system-riscv64 -machine virt -m 256M -nographic
-<span class="dim">[console] QEMU-WASM build validated — OpenSBI boots in a desktop browser (Phase 1).
-[console] Product console arrives in Phase 2; a real Linux boot in Phase 3.
-[console] Nothing is emulated on this page yet — this is a placeholder.</span></div>
-  <button disabled title="Available after Phase 1 build validation">▶ Start Virtual Machine (coming soon)</button>
-  <p class="links">
-    <a href="https://github.com/premjithav/rva23-webos">GitHub repository ↗</a> ·
-    <a href="https://github.com/premjithav/rva23-webos/blob/phase-01-qemu-wasm/docs/development-roadmap.md">Roadmap ↗</a> ·
-    <a href="../">premjith.in home</a>
-  </p>
+  <p class="sub">Bare-metal RV64 console (Phase 2): a real RISC-V program running in your browser via QEMU-WASM. Type after starting — the guest echoes over UART. Linux arrives in Phase 3.</p>
+  <div class="bar">
+    <button id="btnStart" class="primary">▶ Start Virtual Machine</button>
+    <button id="btnReset" disabled>↺ Reset</button>
+    <button id="btnStop" disabled>⏹ Stop</button>
+    <span class="pill" id="statusText">loading console modules…</span>
+  </div>
+  <div id="terminal" aria-label="Guest serial console"></div>
+  <p class="note">Stop/Reset reload the page (fresh VM state) in this phase; in-place reset arrives with the Phase 7 debugger. Runs 100% locally in your browser — artifacts: QEMU-WASM (pinned 0ef7b4e) + bare-metal test firmware.</p>
+  <p class="note"><a href="https://github.com/premjithav/rva23-webos">GitHub repository ↗</a> · <a href="../">premjith.in home</a></p>
 </main>
+<script src="./load.js"></script>
+<script type="module">
+  import 'https://unpkg.com/xterm@5.3.0/lib/xterm.js';
+  import 'https://unpkg.com/xterm-pty/index.js';
+  import './module.js';
+  import initEmscriptenModule from './out.js';
+
+  const status = document.getElementById('statusText');
+  const btnStart = document.getElementById('btnStart');
+  const btnReset = document.getElementById('btnReset');
+  const btnStop = document.getElementById('btnStop');
+
+  window.__rvaReady = true;
+  status.textContent = window.crossOriginIsolated
+    ? 'idle — click Start'
+    : 'waiting for cross-origin isolation (service worker)…';
+
+  btnStart.addEventListener('click', async () => {
+    btnStart.disabled = true;
+    status.textContent = 'starting RISC-V machine…';
+    const xterm = new Terminal();
+    xterm.open(document.getElementById('terminal'));
+    const { master, slave } = openpty();
+    xterm.loadAddon(master);
+    Module.pty = slave;
+    Module['mainScriptUrlOrBlob'] = new URL('./out.js', location.href).href;
+    try {
+      await initEmscriptenModule(Module);
+      var oldPoll = Module['TTY'].stream_ops.poll;
+      var pty = Module['pty'];
+      Module['TTY'].stream_ops.poll = function (stream, timeout) {
+        if (!pty.readable) return (pty.readable ? 1 : 0) | (pty.writable ? 4 : 0);
+        return oldPoll.call(stream, timeout);
+      };
+      status.textContent = 'running — type in the terminal';
+      btnReset.disabled = false;
+      btnStop.disabled = false;
+      xterm.focus();
+    } catch (e) {
+      status.textContent = 'failed to start: ' + (e && e.message);
+      btnStart.disabled = false;
+    }
+  });
+  btnReset.addEventListener('click', () => location.reload());
+  btnStop.addEventListener('click', () => location.reload());
+</script>
 </body>
 </html>
