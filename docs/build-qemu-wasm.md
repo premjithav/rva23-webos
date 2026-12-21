@@ -1,0 +1,38 @@
+# Building QEMU-WASM (Phase 1)
+
+Pinned input: `ktock/qemu-wasm` submodule at
+`0ef7b4e2814b231705d8371dd7997f5b72e70baf` (QEMU **8.2.0**,
+Emscripten **3.1.50** via the submodule's own `Dockerfile`).
+
+## Recipe
+
+```bash
+git submodule update --init          # emulator/qemu-wasm @ pinned commit
+bash scripts/build-qemu-wasm.sh 2>&1 | tee phase1-build.log
+```
+
+The script follows upstream's documented riscv64 recipe
+(`emulator/qemu-wasm/README.md`): Docker image from the submodule
+Dockerfile (glib/zlib/libffi/pixman built with Emscripten), then
+`emconfigure … --target-list=riscv64-softmmu --cpu=wasm32` with
+upstream's flags (`-pthread -sPROXY_TO_PTHREAD=1 -sASYNCIFY=1
+-sTOTAL_MEMORY=2300MB -sWASM_BIGINT -sMALLOC=mimalloc`, xterm-pty JS
+library), then `emmake make qemu-system-riscv64`.
+
+Adaptations vs upstream README: parallel jobs capped via `JOBS`
+(default 6) and artifacts copied to `emulator/build/` (git-ignored)
+with a `SHA256SUMS` manifest. No source patches in Phase 1 unless the
+build proves one necessary — any patch goes in `emulator/patches/`
+with a numbered filename and a note in the dev log.
+
+## Verification (Phase 1 acceptance)
+
+1. Script exits 0 and prints `BUILD OK`; artifacts + SHA256SUMS exist.
+2. Browser loads the module (`emulator/build/qemu-system-riscv64` +
+   `.wasm` + `.worker.js`) and QEMU starts without crashing —
+   evidence: browser console log + screenshot, recorded in
+   `docs/development-log.md`. A bare `-machine virt -nographic` run
+   reaching OpenSBI/MROM output counts for Phase 1; a full Linux boot
+   is Phase 3.
+3. Re-running the script from a clean Docker image reproduces the
+   build (Docker layer cache allowed; recorded in the dev log).
