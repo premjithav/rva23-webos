@@ -89,3 +89,14 @@ in the premjithav.github.io repo.
 
 **Next steps:** Phase 1 PR (this branch → `development`) after review;
 then Phase 2 (bare-metal UART firmware + browser console product page).
+
+## 2026-12-21 — Phase 1 approved & merged; Phase 2 started
+
+- PR #2 (`phase-01-qemu-wasm` → `development`) **approved and merged**
+  as `0090059`. Known Phase 1 limitation carried forward: browser
+  validation was Chrome (headless) only — Firefox/Safari untested.
+- Created `phase-02-rv64-firmware` branch from merged `development`.
+- Phase 2 scope: bare-metal RV64 test firmware printing to the 16550
+  UART, browser keyboard input, VM start/stop/reset controls in the
+  product console page (replacing the Phase 1 dummy placeholder).
+  No Phase 2 results claimed yet.
