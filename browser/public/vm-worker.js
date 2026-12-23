@@ -5,6 +5,9 @@ let running = false;
 let timer = null;
 let txBufPtr = 0;
 let bootStartMs = 0;
+let lastFbMs = 0;
+const FB_OFFSET = 0x03C00000;
+const FB_BYTES = 640 * 480 * 4;
 
 function heapU8() {
   return new Uint8Array(Module.wasmMemory.buffer);
@@ -76,8 +79,21 @@ function tick() {
     const slice = heapU8().slice(txBufPtr, txBufPtr + n);
     postMessage({ type: 'tx', data: slice }, [slice.buffer]);
   }
+  const now = performance.now();
+  if (now - lastFbMs >= 50) {
+    lastFbMs = now;
+    const fbPtr = Module._vm_ram_ptr(FB_OFFSET);
+    if (fbPtr) {
+      const src = heapU8().subarray(fbPtr, fbPtr + FB_BYTES);
+      const copy = new Uint8Array(FB_BYTES);
+      copy.set(src);
+      for (let i = 3; i < FB_BYTES; i += 4) copy[i] = 255;
+      postMessage({ type: 'fb', data: copy }, [copy.buffer]);
+    }
+  }
+
   const instret = Module._vm_instret();
-  const elapsed = (performance.now() - bootStartMs) / 1000;
+  const elapsed = (now - bootStartMs) / 1000;
   const mips = elapsed > 0 ? (instret / 1e6 / elapsed) : 0;
   postMessage({ type: 'stats', instret, elapsed, mips, halted: Module._vm_is_halted() !== 0 });
 

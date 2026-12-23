@@ -15,10 +15,23 @@
     #size-cells = <2>;
 
     chosen {
-        bootargs = "console=ttyS0 earlycon=uart8250,mmio,0x10000000 loglevel=7 rdinit=/init";
+        #address-cells = <2>;
+        #size-cells = <2>;
+        ranges;
+        bootargs = "console=tty0 console=ttyS0 earlycon=uart8250,mmio,0x10000000 loglevel=7 rdinit=/init";
         stdout-path = "/soc/serial@10000000";
         linux,initrd-start = <0x00000000 0x82000000>;
         linux,initrd-end = <0x00000000 __INITRD_END__>;
+
+        framebuffer@83c00000 {
+            compatible = "simple-framebuffer";
+            reg = <0x00000000 0x83c00000 0x00000000 0x0012c000>;
+            width = <640>;
+            height = <480>;
+            stride = <2560>;
+            format = "a8b8g8r8";
+            status = "okay";
+        };
     };
 
     memory@80000000 {
@@ -33,6 +46,11 @@
 
         firmware@80000000 {
             reg = <0x00000000 0x80000000 0x00000000 0x00200000>;
+            no-map;
+        };
+
+        framebuffer@83c00000 {
+            reg = <0x00000000 0x83c00000 0x00000000 0x00200000>;
             no-map;
         };
     };

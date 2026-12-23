@@ -71,3 +71,9 @@ EMSCRIPTEN_KEEPALIVE
 double vm_instret(void) {
     return g_m ? (double)g_m->cpu.instret : 0.0;
 }
+
+EMSCRIPTEN_KEEPALIVE
+uint8_t *vm_ram_ptr(uint32_t offset) {
+    if (!g_m || (uint64_t)offset >= g_m->ram_size) return NULL;
+    return g_m->ram + offset;
+}

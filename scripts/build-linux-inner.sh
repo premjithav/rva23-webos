@@ -37,6 +37,7 @@ make -C "$K" ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- tinyconfig >/dev/null
   -e BLK_DEV_INITRD -e RD_GZIP -e DEVTMPFS -e DEVTMPFS_MOUNT \
   -e PROC_FS -e SYSFS -e TMPFS -e BINFMT_ELF -e BINFMT_SCRIPT \
   -e RISCV_INTC -e SIFIVE_PLIC -e RISCV_SBI -e RISCV_ISA_C -e FPU \
+  -e FB -e FB_SIMPLE -e FRAMEBUFFER_CONSOLE -e VT -e VT_CONSOLE -e FONT_8x16 -e LOGO -e LOGO_LINUX_CLUT224 \
   -d EFI -d EFI_STUB -d EFI_EARLYCON \
   -d SMP -d PCI -d NET \
   -d RISCV_ISA_ZBA -d RISCV_ISA_ZBB -d RISCV_ISA_ZBS -d RISCV_ISA_ZFH \
@@ -63,6 +64,8 @@ ROOTFS=/work/rootfs/build/rootfs
 rm -rf "$ROOTFS"; mkdir -p "$ROOTFS"
 make -C "/tmp/$BB" ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- CONFIG_PREFIX="$ROOTFS" install >/dev/null 2>&1
 cp rootfs/overlay/init "$ROOTFS/init"; chmod +x "$ROOTFS/init"
+mkdir -p "$ROOTFS/usr/bin"
+riscv64-linux-gnu-gcc -O2 -static -o "$ROOTFS/usr/bin/fb-demo" rootfs/overlay/fb-demo.c
 mkdir -p "$ROOTFS/proc" "$ROOTFS/sys" "$ROOTFS/dev"
 ( cd "$ROOTFS" && find . -print0 | cpio --null -o --format=newc 2>/dev/null | gzip -9 > /work/rootfs/build/initramfs.cpio.gz )
 

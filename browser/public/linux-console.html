@@ -10,7 +10,7 @@
   :root{--bg:#0b0e14;--text:#e8eefc;--muted:#9aa7c7;--accent:#38e1ff;--ok:#4ade80;--line:#1c2745}
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.55}
-  main{max-width:960px;margin:0 auto;padding:clamp(1.5rem,4vh,3rem) 1.25rem 3rem}
+  main{max-width:1280px;margin:0 auto;padding:clamp(1.2rem,3vh,2.2rem) 1.25rem 2.5rem}
   h1{font-size:1.85rem;margin:0 0 .25rem}
   .sub{color:var(--muted);margin:0 0 1rem;font-size:.95rem}
   .bar{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin-bottom:.9rem}
@@ -18,6 +18,9 @@
   button.primary{background:linear-gradient(92deg,#12b8dd,#2a7fff);color:#02141c;border-color:transparent}
   button:disabled{opacity:.45;cursor:not-allowed}
   .pill{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.78rem;color:var(--accent);border:1px solid var(--line);border-radius:999px;padding:.25rem .75rem}
+  .grid{display:grid;grid-template-columns:1fr;gap:1rem;align-items:start}
+  @media(min-width:1040px){.grid{grid-template-columns:640px 1fr}}
+  #fbCanvas{width:100%;max-width:640px;height:auto;aspect-ratio:4/3;background:#02040a;border:1px solid var(--line);border-radius:12px;display:block}
   #terminal{background:#000;border:1px solid var(--line);border-radius:12px;min-height:420px;padding:.45rem}
   .note{color:var(--muted);font-size:.86rem;margin-top:.8rem}
   a{color:var(--accent)}
@@ -34,8 +37,11 @@
     <span class="pill" id="statusText">idle — click Boot Linux</span>
     <span class="pill" id="statsText">0.0 MIPS</span>
   </div>
-  <div id="terminal" aria-label="Guest serial console"></div>
-  <p class="note">Try <code>uname -a</code>, <code>cat /proc/cpuinfo</code>, <code>free</code>, or <code>ls /</code> once the shell prompt appears. Runs in a Web Worker.</p>
+  <div class="grid">
+    <canvas id="fbCanvas" width="640" height="480" aria-label="Guest simplefb display"></canvas>
+    <div id="terminal" aria-label="Guest serial console"></div>
+  </div>
+  <p class="note">Try <code>uname -a</code>, <code>fb-demo</code> (draws to <code>/dev/fb0</code>), <code>cat /proc/cpuinfo</code>, <code>free</code>, or <code>ls /</code> once the shell prompt appears. Runs in a Web Worker.</p>
   <p class="note"><a href="https://github.com/premjithav/rva23-webos">GitHub repository ↗</a> · <a href="../">premjith.in home</a></p>
 </main>
 <script type="module">
@@ -47,8 +53,9 @@
   const btnReset = document.getElementById('btnReset');
   const btnStop = document.getElementById('btnStop');
 
-  const term = new Terminal({ convertEol: true, cursorBlink: true, rows: 24, cols: 90 });
+  const term = new Terminal({ convertEol: true, cursorBlink: true, rows: 24, cols: 72 });
   term.open(document.getElementById('terminal'));
+  const fbCtx = document.getElementById('fbCanvas').getContext('2d');
 
   let worker = null;
   const decoder = new TextDecoder();
@@ -72,6 +79,8 @@
       const m = ev.data;
       if (m.type === 'tx') {
         term.write(decoder.decode(m.data, { stream: true }));
+      } else if (m.type === 'fb') {
+        fbCtx.putImageData(new ImageData(new Uint8ClampedArray(m.data.buffer), 640, 480), 0, 0);
       } else if (m.type === 'status') {
         statusEl.textContent = m.text;
       } else if (m.type === 'started') {

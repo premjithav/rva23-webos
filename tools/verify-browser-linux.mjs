@@ -10,7 +10,7 @@ import net from 'node:net';
 
 const root = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const pubDir = join(root, 'browser', 'public');
-const outPng = join(root, 'docs', 'evidence', 'phase3c-linux-browser.png');
+const outPng = join(root, 'docs', 'evidence', 'phase4-framebuffer-browser.png');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -119,7 +119,7 @@ const evalJs = async (expression) => {
 };
 
 try {
-  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 820, deviceScaleFactor: 1, mobile: false });
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1360, height: 780, deviceScaleFactor: 1, mobile: false });
   await cdp.send('Page.navigate', { url: `http://127.0.0.1:${port}/linux-console.html` });
 
   for (let i = 0; i < 50; i++) {
@@ -169,15 +169,28 @@ try {
     await new Promise((r) => setTimeout(r, 150));
   }
 
+  await sendLine('fb-demo');
+  for (let i = 0; i < 40; i++) {
+    text = (await readTerm()) || '';
+    if (text.includes('fb-demo: drew 640x480')) break;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  await new Promise((r) => setTimeout(r, 250));
+  const px = await evalJs('Array.from(document.getElementById("fbCanvas").getContext("2d").getImageData(100, 395, 1, 1).data)');
+
   const stats = await evalJs('document.getElementById("statsText").textContent');
   const status = await evalJs('document.getElementById("statusText").textContent');
   const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
   writeFileSync(outPng, Buffer.from(shot.result.data, 'base64'));
 
-  if (!text.includes('riscv64 GNU/Linux') || !text.includes('Mem:')) {
+  if (!text.includes('riscv64 GNU/Linux') || !text.includes('Mem:') || !text.includes('fb-demo: drew 640x480')) {
     throw new Error('Missing expected guest outputs:\n' + text.slice(-800));
   }
+  if (!px || px[0] !== 36 || px[1] !== 56 || px[2] !== 132 || px[3] !== 255) {
+    throw new Error('Canvas pixel mismatch at (100,395): ' + JSON.stringify(px));
+  }
   console.log('BROWSER LINUX VERIFY: PASS');
+  console.log('Canvas pixel (100,395):', px);
   console.log('Status:', status);
   console.log('Stats:', stats);
   console.log('Screenshot:', outPng);
