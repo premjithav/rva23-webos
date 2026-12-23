@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RV64GC WebOS — RV64 Linux in Browser</title>
+<meta name="description" content="Boot Linux 6.12 on a custom lightweight RISC-V RV64GC WebAssembly emulator directly in your browser — no QEMU, no SharedArrayBuffer.">
+<link rel="stylesheet" href="./vendor/xterm.css">
+<style>
+  :root{
+    --bg:#070b14; --surface:#0d1424; --surface-2:#111a2e; --surface-3:#16233c;
+    --text:#e8eefc; --muted:#9aa7c7; --accent:#38e1ff; --accent-2:#7dd3fc;
+    --ok:#4ade80; --line:#1e2b47; --term:#04060d;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --mono:ui-monospace,Menlo,Consolas,"Liberation Mono",monospace;
+    --r-lg:20px; --r-md:14px;
+    --shadow:0 1px 2px rgba(0,0,0,.45),0 10px 32px rgba(0,0,0,.38);
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  body{margin:0;background:
+      radial-gradient(900px 480px at 85% -10%,rgba(59,42,140,.28),transparent 60%),
+      radial-gradient(700px 420px at -10% 20%,rgba(0,120,160,.16),transparent 60%),
+      var(--bg);
+    color:var(--text);font-family:var(--sans);line-height:1.55;-webkit-tap-highlight-color:transparent}
+  a{color:var(--accent)}
+  button{font-family:inherit;-webkit-appearance:none;appearance:none}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  main{max-width:1320px;margin:0 auto;padding:clamp(1rem,3vh,1.8rem) clamp(1rem,3vw,2rem) 2.5rem}
+  .hero{display:flex;flex-wrap:wrap;align-items:flex-end;gap:.7rem 2rem;margin-bottom:.9rem}
+  .eyebrow{font-family:var(--mono);color:var(--accent);letter-spacing:.18em;text-transform:uppercase;font-size:.72rem;margin:0 0 .4rem}
+  h1{font-size:clamp(1.6rem,3vw,2.15rem);line-height:1.15;margin:0 0 .35rem;letter-spacing:-.01em}
+  h1 .grad{background:linear-gradient(92deg,var(--accent),#9d7bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{color:var(--muted);margin:0;max-width:58ch;font-size:.95rem}
+  .specs{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.8rem}
+  .spec{font-family:var(--mono);font-size:.72rem;color:var(--text);background:var(--surface-2);border:1px solid var(--line);border-radius:999px;padding:.32rem .7rem;white-space:nowrap}
+  .spec b{color:var(--accent);font-weight:600}
+  .bar{display:flex;flex-wrap:wrap;gap:.55rem;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:.65rem .8rem;box-shadow:var(--shadow);margin-bottom:1rem}
+  .bar button{font:600 .92rem var(--sans);padding:.6rem 1.15rem;border-radius:999px;border:1px solid var(--line);background:var(--surface-3);color:var(--text);cursor:pointer;transition:filter .15s}
+  .bar button:hover:not(:disabled){filter:brightness(1.25)}
+  .bar button.primary{background:linear-gradient(92deg,#12b8dd,#2a7fff);color:#02141c;border-color:transparent;box-shadow:0 0 18px rgba(56,225,255,.35)}
+  .bar button.running{background:var(--surface-3);color:var(--ok);border-color:rgba(74,222,128,.45);box-shadow:none;cursor:default}
+  .bar button:disabled{opacity:.45;cursor:not-allowed}
+  .bar button.running:disabled{opacity:.85}
+  .pill{font-family:var(--mono);font-size:.78rem;color:var(--accent);border:1px solid var(--line);border-radius:999px;padding:.3rem .75rem;background:var(--surface-2)}
+  .pill.stats{color:var(--ok);margin-left:auto}
+  .grid{display:grid;grid-template-columns:1fr;gap:1rem;align-items:start}
+  @media(min-width:1040px){.grid{grid-template-columns:640px 1fr}}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow);overflow:hidden}
+  .card-hd{display:flex;align-items:center;gap:.55rem;padding:.55rem .9rem;background:var(--surface-2);border-bottom:1px solid var(--line);font-family:var(--mono);font-size:.72rem;color:var(--muted);letter-spacing:.06em}
+  .card-hd .ttl{color:var(--text);font-weight:600;text-transform:uppercase;letter-spacing:.12em}
+  .card-hd .hint{margin-left:auto;text-transform:none;letter-spacing:0}
+  .live-dot{width:8px;height:8px;border-radius:50%;background:var(--accent);flex:none;box-shadow:0 0 8px rgba(56,225,255,.8)}
+  .hd-btn{font-size:.8rem;line-height:1;padding:.35rem .55rem;border-radius:8px;border:1px solid var(--line);background:var(--surface-3);color:var(--muted);cursor:pointer;margin-left:.5rem}
+  .hd-btn:hover{color:var(--accent);border-color:var(--accent)}
+  #fbCanvas{width:100%;max-width:640px;height:auto;aspect-ratio:4/3;background:#02040a;display:block;margin:0 auto;touch-action:none;cursor:pointer}
+  #fbCanvas:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+  .display-wrap{padding:.8rem;background:radial-gradient(520px 300px at 50% 0%,rgba(56,225,255,.06),transparent 70%)}
+  .display-card:fullscreen{background:var(--surface);display:flex;flex-direction:column}
+  .display-card:fullscreen .display-wrap{flex:1;display:flex;align-items:center;justify-content:center}
+  .display-card:fullscreen #fbCanvas{max-width:min(100%, calc((100vh - 90px) * 4 / 3));width:auto;height:auto;max-height:calc(100vh - 90px)}
+  #terminal{background:#000;min-height:420px;padding:.45rem}
+  .term-card #terminal{border-radius:0}
+  #terminal .xterm-viewport::-webkit-scrollbar{width:8px;height:8px}
+  #terminal .xterm-viewport::-webkit-scrollbar-thumb{background:#24365c;border-radius:4px}
+  #terminal .xterm-viewport::-webkit-scrollbar-track{background:transparent}
+  .qbar{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;padding:.6rem .9rem;background:var(--surface-2);border-top:1px solid var(--line)}
+  .qbar .lbl{font-family:var(--mono);font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.12em}
+  .qcmd{font-family:var(--mono);font-size:.8rem;padding:.42rem .8rem;border-radius:999px;border:1px solid var(--line);background:var(--surface-3);color:var(--text);cursor:pointer}
+  .qcmd:hover{border-color:var(--accent);color:var(--accent)}
+  .note{color:var(--muted);font-size:.86rem;margin-top:.9rem}
+  .note code{font-family:var(--mono);font-size:.85em;background:rgba(56,225,255,.09);padding:.1rem .35em;border-radius:6px}
+  @media (max-width:640px){
+    .card-hd .hint{display:none}
+    .pill.stats{margin-left:0}
+    .bar button{padding:.65rem 1rem}
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="hero">
+    <div>
+      <p class="eyebrow">Browser-native RISC-V system</p>
+      <h1>RV64GC WebOS <span class="grad">— Linux in your browser</span></h1>
+      <p class="sub">Real kernel.org <strong>Linux 6.12</strong> + BusyBox on a custom tiny <strong>RV64GC</strong> WebAssembly core — no QEMU, single-threaded, no COOP/COEP headers. Boots to shell + desktop in seconds.</p>
+
+    <div class="specs" aria-label="System specifications">
+      <span class="spec"><b>RV64GC</b> core</span>
+      <span class="spec"><b>Sv39</b> MMU</span>
+      <span class="spec"><b>Linux 6.12</b></span>
+      <span class="spec"><b>3.77 MiB</b> boot</span>
+      <span class="spec"><b>640×480</b> simplefb</span>
+    </div>
+    </div>
+  </header>
+
+  <div class="bar">
+    <button id="btnStart" class="primary">▶ Boot Linux</button>
+    <button id="btnReset" disabled>↺ Reset</button>
+    <button id="btnStop" disabled>⏹ Stop</button>
+    <span class="pill" id="statusText">idle — click Boot Linux</span>
+    <span class="pill stats" id="statsText">0.0 MIPS</span>
+  </div>
+
+  <div class="grid">
+    <section class="card display-card" aria-label="Guest display">
+      <div class="card-hd"><span class="live-dot" aria-hidden="true"></span><span class="ttl">Display</span><span class="hint">click for mouse + keyboard · drag windows</span><button id="btnFs" class="hd-btn" aria-label="Fullscreen display" title="Fullscreen">⛶</button></div>
+      <div class="display-wrap"><canvas id="fbCanvas" width="640" height="480" tabindex="0" aria-label="Guest simplefb display"></canvas></div>
+    </section>
+    <section class="card term-card" aria-label="Serial console">
+      <div class="card-hd"><span class="live-dot" aria-hidden="true"></span><span class="ttl">ttyS0</span><span class="hint">serial console — click and type</span></div>
+      <div id="terminal"></div>
+  <div class="qbar term-foot" aria-label="Quick commands">
+    <span class="lbl">Try</span>
+    <button class="qcmd" data-cmd="uname -a">uname -a</button>
+    <button class="qcmd" data-cmd="cat /proc/cpuinfo">cat /proc/cpuinfo</button>
+    <button class="qcmd" data-cmd="free">free</button>
+    <button class="qcmd" data-cmd="ls /root">ls /root</button>
+    <button class="qcmd" data-cmd="ps">ps</button>
+  </div>
+    </section>
+  </div>
+
+
+  <p class="note">The desktop auto-starts on boot: drag windows, open <code>Term</code> for a real shell process, use <code>Files</code> and <code>Edit</code> — all running guest-side on Linux. Everything executes locally in a Web Worker; nothing leaves your machine.</p>
+  <p class="note"><a href="https://github.com/premjithav/rva23-webos">GitHub repository ↗</a> · <a href="../">premjith.in home</a></p>
+</main>
+<script type="module">
+  import 'https://unpkg.com/xterm@5.3.0/lib/xterm.js';
+
+  const statusEl = document.getElementById('statusText');
+  const statsEl = document.getElementById('statsText');
+  const btnStart = document.getElementById('btnStart');
+  const btnReset = document.getElementById('btnReset');
+  const btnStop = document.getElementById('btnStop');
+
+  const term = new Terminal({ convertEol: true, cursorBlink: true, rows: 24, cols: 72, fontSize: 13 });
+  term.open(document.getElementById('terminal'));
+  function fitTerm() {
+    const w = document.getElementById('terminal').clientWidth;
+    if (!w) return;
+    const cols = Math.max(52, Math.floor((w - 24) / 7.9));
+    if (term.cols !== cols) term.resize(cols, 24);
+  }
+  fitTerm();
+  addEventListener('resize', fitTerm);
+  const fbCanvas = document.getElementById('fbCanvas');
+  const fbCtx = fbCanvas.getContext('2d');
+
+  const KEYMAP = {
+    Escape:1, Digit1:2, Digit2:3, Digit3:4, Digit4:5, Digit5:6, Digit6:7, Digit7:8, Digit8:9, Digit9:10, Digit0:11,
+    Minus:12, Equal:13, Backspace:14, Tab:15,
+    KeyQ:16, KeyW:17, KeyE:18, KeyR:19, KeyT:20, KeyY:21, KeyU:22, KeyI:23, KeyO:24, KeyP:25,
+    BracketLeft:26, BracketRight:27, Enter:28,
+    KeyA:30, KeyS:31, KeyD:32, KeyF:33, KeyG:34, KeyH:35, KeyJ:36, KeyK:37, KeyL:38,
+    Semicolon:39, Quote:40, Backquote:41, ShiftLeft:42, Backslash:43,
+    KeyZ:44, KeyX:45, KeyC:46, KeyV:47, KeyB:48, KeyN:49, KeyM:50,
+    Comma:51, Period:52, Slash:53, ShiftRight:54, Space:57,
+  };
+  const sendInput = (events) => { if (worker) worker.postMessage({ type: 'input', events }); };
+  const canvasXY = (ev) => {
+    const r = fbCanvas.getBoundingClientRect();
+    return [Math.max(0, Math.min(639, Math.round((ev.clientX - r.left) * 640 / r.width))),
+            Math.max(0, Math.min(479, Math.round((ev.clientY - r.top) * 480 / r.height)))];
+  };
+  fbCanvas.addEventListener('pointermove', (ev) => {
+    const [x, y] = canvasXY(ev);
+    sendInput([[3, 0, x], [3, 1, y], [0, 0, 0]]);
+  });
+  fbCanvas.addEventListener('pointerdown', (ev) => {
+    const [x, y] = canvasXY(ev); // before focus(): focusing may scroll the page and shift the rect
+    try { fbCanvas.setPointerCapture(ev.pointerId); } catch {}
+    fbCanvas.focus({ preventScroll: true });
+    sendInput([[3, 0, x], [3, 1, y], [1, 0x110, 1], [0, 0, 0]]);
+  });
+  fbCanvas.addEventListener('pointerup', (ev) => {
+    const [x, y] = canvasXY(ev);
+    sendInput([[3, 0, x], [3, 1, y], [1, 0x110, 0], [0, 0, 0]]);
+  });
+  fbCanvas.addEventListener('keydown', (ev) => {
+    const code = KEYMAP[ev.code];
+    if (!code) return;
+    ev.preventDefault();
+    sendInput([[1, code, 1], [0, 0, 0]]);
+  });
+  fbCanvas.addEventListener('keyup', (ev) => {
+    const code = KEYMAP[ev.code];
+    if (!code) return;
+    ev.preventDefault();
+    sendInput([[1, code, 0], [0, 0, 0]]);
+  });
+
+  let worker = null;
+  function resetStartBtn() {
+    btnStart.disabled = false;
+    btnStart.textContent = '▶ Boot Linux';
+    btnStart.classList.remove('running');
+    btnStart.classList.add('primary');
+  }
+  function setRunningBtn() {
+    btnStart.disabled = true;
+    btnStart.textContent = '● Running…';
+    btnStart.classList.remove('primary');
+    btnStart.classList.add('running');
+  }
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+
+  term.onData((str) => {
+    if (!worker) return;
+    const data = encoder.encode(str);
+    worker.postMessage({ type: 'rx', data }, [data.buffer]);
+  });
+
+  function launch() {
+    if (worker) worker.terminate();
+    term.reset();
+    worker = new Worker('./vm-worker.js', { type: 'module' });
+    setRunningBtn();
+    btnReset.disabled = false;
+    btnStop.disabled = false;
+
+    worker.onmessage = (ev) => {
+      const m = ev.data;
+      if (m.type === 'tx') {
+        term.write(decoder.decode(m.data, { stream: true }));
+      } else if (m.type === 'fb') {
+        fbCtx.putImageData(new ImageData(new Uint8ClampedArray(m.data.buffer), 640, 480), 0, 0);
+      } else if (m.type === 'status') {
+        statusEl.textContent = m.text;
+      } else if (m.type === 'started') {
+        statusEl.textContent = `running (${(m.totalBytes / 1048576).toFixed(2)} MiB loaded)`;
+        term.focus();
+      } else if (m.type === 'stats') {
+        statsEl.textContent = `${(m.instret / 1e6).toFixed(1)}M insns · ${m.elapsed.toFixed(1)}s · ${m.mips.toFixed(1)} MIPS`;
+      } else if (m.type === 'halted') {
+        statusEl.textContent = 'halted';
+        resetStartBtn();
+      } else if (m.type === 'error') {
+        statusEl.textContent = 'error: ' + m.message;
+        resetStartBtn();
+      }
+    };
+
+    worker.postMessage({
+      type: 'start',
+      config: {
+        ramMb: 64,
+        biosUrl: './assets/fw-shim.elf',
+        kernelUrl: './assets/Image',
+        initrdUrl: './assets/initramfs.cpio.gz',
+        dtbUrl: './assets/virt.dtb',
+      },
+    });
+  }
+
+  btnStart.addEventListener('click', launch);
+  btnReset.addEventListener('click', launch);
+  btnStop.addEventListener('click', () => {
+    if (worker) { worker.terminate(); worker = null; }
+    statusEl.textContent = 'stopped';
+    resetStartBtn();
+    btnStop.disabled = true;
+  });
+
+  document.getElementById('btnFs').addEventListener('click', () => {
+    const card = document.querySelector('.display-card');
+    if (document.fullscreenElement) document.exitFullscreen();
+    else card.requestFullscreen?.();
+  });
+  document.querySelectorAll('.qcmd').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!worker) { statusEl.textContent = 'boot the VM first, then use quick commands'; return; }
+      const data = encoder.encode(btn.dataset.cmd + '\n');
+      worker.postMessage({ type: 'rx', data }, [data.buffer]);
+      term.focus();
+    });
+  });
+
+  window.__rvaTerm = term;
+  window.__rvaReady = true;
+</script>
+</body>
+</html>
