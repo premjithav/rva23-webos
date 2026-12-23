@@ -77,3 +77,8 @@ uint8_t *vm_ram_ptr(uint32_t offset) {
     if (!g_m || (uint64_t)offset >= g_m->ram_size) return NULL;
     return g_m->ram + offset;
 }
+
+EMSCRIPTEN_KEEPALIVE
+void vm_input_event(uint32_t type, uint32_t code, int32_t value) {
+    if (g_m) input_push_event(g_m, (uint16_t)type, (uint16_t)code, value);
+}

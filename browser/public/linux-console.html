@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RVA23 WebOS — RV64 Linux in Browser</title>
+<title>RV64GC WebOS — RV64 Linux in Browser</title>
 <meta name="description" content="Boot Linux 6.12 on a custom lightweight RISC-V RV64GC WebAssembly emulator directly in your browser — no QEMU, no SharedArrayBuffer.">
 <link rel="stylesheet" href="./vendor/xterm.css">
 <style>
@@ -82,7 +82,7 @@
   <header class="hero">
     <div>
       <p class="eyebrow">Browser-native RISC-V system</p>
-      <h1>RVA23 WebOS <span class="grad">— Linux in your browser</span></h1>
+      <h1>RV64GC WebOS <span class="grad">— Linux in your browser</span></h1>
       <p class="sub">Real kernel.org <strong>Linux 6.12</strong> + BusyBox on a custom tiny <strong>RV64GC</strong> WebAssembly core — no QEMU, single-threaded, no COOP/COEP headers. Boots to shell + desktop in seconds.</p>
 
     <div class="specs" aria-label="System specifications">
@@ -169,9 +169,9 @@
     sendInput([[3, 0, x], [3, 1, y], [0, 0, 0]]);
   });
   fbCanvas.addEventListener('pointerdown', (ev) => {
+    const [x, y] = canvasXY(ev); // before focus(): focusing may scroll the page and shift the rect
     try { fbCanvas.setPointerCapture(ev.pointerId); } catch {}
-    fbCanvas.focus();
-    const [x, y] = canvasXY(ev);
+    fbCanvas.focus({ preventScroll: true });
     sendInput([[3, 0, x], [3, 1, y], [1, 0x110, 1], [0, 0, 0]]);
   });
   fbCanvas.addEventListener('pointerup', (ev) => {

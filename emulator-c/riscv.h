@@ -14,6 +14,8 @@
 #define PLIC_SIZE       0x04000000ULL
 #define UART_BASE       0x10000000ULL
 #define UART_SIZE       0x00000100ULL
+#define INPUT_BASE      0x10001000ULL
+#define INPUT_SIZE      0x00000100ULL
 
 #define PRIV_U 0
 #define PRIV_S 1
@@ -147,6 +149,13 @@ typedef struct {
 
 #define UART_RX_CAP 4096
 #define UART_TX_CAP 65536
+#define INPUT_CAP   256
+
+typedef struct {
+    uint16_t type;
+    uint16_t code;
+    int32_t  value;
+} InputEvent;
 
 struct Machine {
     Cpu cpu;
@@ -172,6 +181,10 @@ struct Machine {
     uint32_t plic_enable[2][2];
     uint32_t plic_threshold[2];
     uint32_t plic_claimed[2];
+
+    /* MMIO Input FIFO (IRQ 11) */
+    InputEvent input_q[INPUT_CAP];
+    uint32_t input_head, input_tail;
 };
 
 /* mmu.c */
@@ -231,6 +244,7 @@ uint64_t mmio_read(Machine *m, uint64_t pa, int size, bool *ok);
 bool mmio_write(Machine *m, uint64_t pa, int size, uint64_t val);
 void uart_push_rx(Machine *m, uint8_t ch);
 size_t uart_pop_tx(Machine *m, uint8_t *buf, size_t max_len);
+void input_push_event(Machine *m, uint16_t type, uint16_t code, int32_t value);
 
 /* cpu.c */
 void cpu_reset(Cpu *c);

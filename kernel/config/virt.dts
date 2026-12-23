@@ -114,6 +114,13 @@
             interrupt-parent = <&plic>;
             interrupts = <10>;
         };
+
+        input@10001000 {
+            compatible = "rva23,input";
+            reg = <0x00000000 0x10001000 0x00000000 0x100>;
+            interrupt-parent = <&plic>;
+            interrupts = <11>;
+        };
     };
 
     firmware {

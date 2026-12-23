@@ -11,14 +11,34 @@ static bool uart_irq_asserted(const Machine *m) {
     return rx_ready || tx_ready;
 }
 
+static bool input_irq_asserted(const Machine *m) {
+    return m->input_head != m->input_tail;
+}
+
+static uint32_t plic_pending_mask(const Machine *m) {
+    uint32_t mask = 0;
+    if (uart_irq_asserted(m)) mask |= (1U << 10);
+    if (input_irq_asserted(m)) mask |= (1U << 11);
+    return mask;
+}
+
 static uint32_t plic_claim_candidate(const Machine *m, int ctx) {
     if (ctx < 0 || ctx > 1) return 0;
-    uint32_t src = 10; /* UART0 IRQ */
-    if (!uart_irq_asserted(m)) return 0;
-    if (m->plic_claimed[ctx] & (1U << src)) return 0;
-    if (!(m->plic_enable[ctx][0] & (1U << src))) return 0;
-    if (m->plic_prio[src] <= m->plic_threshold[ctx]) return 0;
-    return src;
+    uint32_t pend = plic_pending_mask(m) & ~m->plic_claimed[ctx] & m->plic_enable[ctx][0];
+    for (uint32_t src = 1; src < 32; src++) {
+        if ((pend & (1U << src)) && m->plic_prio[src] > m->plic_threshold[ctx]) return src;
+    }
+    return 0;
+}
+
+void input_push_event(Machine *m, uint16_t type, uint16_t code, int32_t value) {
+    uint32_t next = (m->input_head + 1) % INPUT_CAP;
+    if (next == m->input_tail) return;
+    m->input_q[m->input_head].type = type;
+    m->input_q[m->input_head].code = code;
+    m->input_q[m->input_head].value = value;
+    m->input_head = next;
+    m->cpu.pending_exit_batch = 1;
 }
 
 void machine_sync_interrupts(Machine *m) {
@@ -103,7 +123,7 @@ static uint32_t plic_read32(Machine *m, uint32_t off) {
         return idx < 64 ? m->plic_prio[idx] : 0;
     }
     if (off < 0x2000) {
-        if (off == 0x1000) return uart_irq_asserted(m) ? (1U << 10) : 0;
+        if (off == 0x1000) return plic_pending_mask(m);
         return 0;
     }
     if (off < 0x200000) {
@@ -158,6 +178,21 @@ uint64_t mmio_read(Machine *m, uint64_t pa, int size, bool *ok) {
     *ok = true;
     if (pa >= UART_BASE && pa < UART_BASE + UART_SIZE) {
         return uart_read(m, (uint32_t)(pa - UART_BASE));
+    }
+    if (pa >= INPUT_BASE && pa < INPUT_BASE + INPUT_SIZE) {
+        uint32_t o = (uint32_t)(pa - INPUT_BASE);
+        if (m->input_head == m->input_tail) return 0;
+        const InputEvent *ev = &m->input_q[m->input_tail];
+        if (o == 0x00) return 1;
+        if (o == 0x04) return ev->type;
+        if (o == 0x08) return ev->code;
+        if (o == 0x0C) {
+            uint32_t v = (uint32_t)ev->value;
+            m->input_tail = (m->input_tail + 1) % INPUT_CAP;
+            m->cpu.pending_exit_batch = 1;
+            return v;
+        }
+        return 0;
     }
     if (pa >= CLINT_BASE && pa < CLINT_BASE + CLINT_SIZE) {
         uint32_t o = (uint32_t)(pa - CLINT_BASE);

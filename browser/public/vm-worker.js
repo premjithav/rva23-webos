@@ -113,6 +113,8 @@ self.onmessage = async (ev) => {
     } else if (msg.type === 'rx' && Module) {
       const bytes = msg.data;
       for (let i = 0; i < bytes.length; i++) Module._vm_uart_rx(bytes[i]);
+    } else if (msg.type === 'input' && Module) {
+      for (const e of msg.events) Module._vm_input_event(e[0], e[1], e[2]);
     } else if (msg.type === 'stop') {
       running = false;
       if (timer) { clearTimeout(timer); timer = null; }

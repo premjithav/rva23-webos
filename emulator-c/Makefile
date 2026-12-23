@@ -23,7 +23,7 @@ wasm: build
 	  -s MODULARIZE=1 -s EXPORT_ES6=1 \
 	  -s FILESYSTEM=0 -s ALLOW_MEMORY_GROWTH=1 \
 	  -s INITIAL_MEMORY=96MB \
-	  -s EXPORTED_FUNCTIONS='["_vm_init","_vm_alloc","_vm_free","_vm_load_raw","_vm_load_elf","_vm_set_boot_regs","_vm_step","_vm_uart_rx","_vm_uart_tx","_vm_is_halted","_vm_instret","_vm_ram_ptr"]' \
+	  -s EXPORTED_FUNCTIONS='["_vm_init","_vm_alloc","_vm_free","_vm_load_raw","_vm_load_elf","_vm_set_boot_regs","_vm_step","_vm_uart_rx","_vm_uart_tx","_vm_is_halted","_vm_instret","_vm_ram_ptr","_vm_input_event"]' \
 	  -s EXPORTED_RUNTIME_METHODS='["wasmMemory"]' \
 	  -o build/rva23-vm.js
 	ls -lh build/rva23-vm.js build/rva23-vm.wasm

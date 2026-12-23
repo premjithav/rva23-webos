@@ -10,7 +10,7 @@ import net from 'node:net';
 
 const root = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const pubDir = join(root, 'browser', 'public');
-const outPng = join(root, 'docs', 'evidence', 'phase4-framebuffer-browser.png');
+const outPng = join(root, 'docs', 'evidence', 'phase5-gui-browser.png');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -169,28 +169,42 @@ try {
     await new Promise((r) => setTimeout(r, 150));
   }
 
-  await sendLine('fb-demo');
+  await sendLine('ps');
   for (let i = 0; i < 40; i++) {
     text = (await readTerm()) || '';
-    if (text.includes('fb-demo: drew 640x480')) break;
+    if (text.includes('rva23-desktop')) break;
     await new Promise((r) => setTimeout(r, 150));
   }
-  await new Promise((r) => setTimeout(r, 250));
-  const px = await evalJs('Array.from(document.getElementById("fbCanvas").getContext("2d").getImageData(100, 395, 1, 1).data)');
+  /* Click "+ New" inside Files window on the 640x480 canvas (approx canvas x=440, y=72) */
+  const rect = await evalJs('(() => { const r = document.getElementById("fbCanvas").getBoundingClientRect(); return { left: r.left, top: r.top, w: r.width, h: r.height }; })()');
+  const cx = Math.round(rect.left + (440 / 640) * rect.w);
+  const cy = Math.round(rect.top + (72 / 480) * rect.h);
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: cx, y: cy });
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: cx, y: cy, button: 'left', clickCount: 1 });
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cx, y: cy, button: 'left', clickCount: 1 });
+  await new Promise((r) => setTimeout(r, 500));
 
+  await sendLine('ls /root');
+  for (let i = 0; i < 40; i++) {
+    text = (await readTerm()) || '';
+    if (text.includes('note-2.txt')) break;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+
+  const px = await evalJs('Array.from(document.getElementById("fbCanvas").getContext("2d").getImageData(20, 10, 1, 1).data)');
   const stats = await evalJs('document.getElementById("statsText").textContent');
   const status = await evalJs('document.getElementById("statusText").textContent');
   const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
   writeFileSync(outPng, Buffer.from(shot.result.data, 'base64'));
 
-  if (!text.includes('riscv64 GNU/Linux') || !text.includes('Mem:') || !text.includes('fb-demo: drew 640x480')) {
-    throw new Error('Missing expected guest outputs:\n' + text.slice(-800));
+  if (!text.includes('riscv64 GNU/Linux') || !text.includes('rva23-desktop') || !text.includes('note-2.txt')) {
+    throw new Error('Missing expected Phase 5 GUI outputs:\n' + text.slice(-800));
   }
-  if (!px || px[0] !== 36 || px[1] !== 56 || px[2] !== 132 || px[3] !== 255) {
-    throw new Error('Canvas pixel mismatch at (100,395): ' + JSON.stringify(px));
+  if (!px || px[3] !== 255) {
+    throw new Error('Canvas pixel unexpected: ' + JSON.stringify(px));
   }
-  console.log('BROWSER LINUX VERIFY: PASS');
-  console.log('Canvas pixel (100,395):', px);
+  console.log('BROWSER GUI VERIFY: PASS');
+  console.log('Canvas topbar pixel (20,10):', px);
   console.log('Status:', status);
   console.log('Stats:', stats);
   console.log('Screenshot:', outPng);

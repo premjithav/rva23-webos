@@ -28,6 +28,8 @@ riscv64-linux-gnu-gcc -march=rv64ima_zicsr_zifencei -mabi=lp64 -mcmodel=medany \
 
 echo "== Linux kernel (tinyconfig + virt options, RV64IMAC) =="
 K=kernel/linux
+cp kernel/drivers/rva23_input.c "$K/drivers/input/misc/rva23_input.c"
+grep -q 'rva23_input.o' "$K/drivers/input/misc/Makefile" || echo 'obj-y += rva23_input.o' >> "$K/drivers/input/misc/Makefile"
 make -C "$K" ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- tinyconfig >/dev/null
 "$K/scripts/config" --file "$K/.config" \
   -e 64BIT -d 32BIT \
@@ -38,6 +40,7 @@ make -C "$K" ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- tinyconfig >/dev/null
   -e PROC_FS -e SYSFS -e TMPFS -e BINFMT_ELF -e BINFMT_SCRIPT \
   -e RISCV_INTC -e SIFIVE_PLIC -e RISCV_SBI -e RISCV_ISA_C -e FPU \
   -e FB -e FB_SIMPLE -e FRAMEBUFFER_CONSOLE -e VT -e VT_CONSOLE -e FONT_8x16 -e LOGO -e LOGO_LINUX_CLUT224 \
+  -e INPUT_EVDEV -e INPUT_MISC -e UNIX98_PTYS -e DEVPTS_FS \
   -d EFI -d EFI_STUB -d EFI_EARLYCON \
   -d SMP -d PCI -d NET \
   -d RISCV_ISA_ZBA -d RISCV_ISA_ZBB -d RISCV_ISA_ZBS -d RISCV_ISA_ZFH \
@@ -66,6 +69,7 @@ make -C "/tmp/$BB" ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- CONFIG_PREFIX="$R
 cp rootfs/overlay/init "$ROOTFS/init"; chmod +x "$ROOTFS/init"
 mkdir -p "$ROOTFS/usr/bin"
 riscv64-linux-gnu-gcc -O2 -static -o "$ROOTFS/usr/bin/fb-demo" rootfs/overlay/fb-demo.c
+riscv64-linux-gnu-gcc -O2 -static -o "$ROOTFS/usr/bin/rva23-desktop" rootfs/overlay/gui/rva23-desktop.c -lutil
 mkdir -p "$ROOTFS/proc" "$ROOTFS/sys" "$ROOTFS/dev"
 ( cd "$ROOTFS" && find . -print0 | cpio --null -o --format=newc 2>/dev/null | gzip -9 > /work/rootfs/build/initramfs.cpio.gz )
 

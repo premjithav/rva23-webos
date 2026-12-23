@@ -2,6 +2,11 @@
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
 mount -t devtmpfs devtmpfs /dev 2>/dev/null
-echo "RVA23 WebOS - BusyBox initramfs (Phase 3C)"
-echo "type 'uname -a' or 'poweroff' (poweroff halts the guest loop)"
+mkdir -p /dev/pts /root /tmp
+mount -t devpts devpts /dev/pts 2>/dev/null
+if [ -x /usr/bin/rva23-desktop ]; then
+  /usr/bin/rva23-desktop >/dev/null 2>&1 &
+fi
+echo "RVA23 WebOS - BusyBox initramfs (Phase 5 GUI)"
+echo "type 'uname -a', 'ps', or 'poweroff'"
 exec setsid cttyhack sh
