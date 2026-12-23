@@ -16,3 +16,7 @@ kernel/linux/
 firmware/build/
 kernel/build/
 rootfs/build/
+emulator-c/build/
+browser/public/rva23-vm.js
+browser/public/rva23-vm.wasm
+browser/public/assets/

@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RVA23 WebOS — RV64 Linux in Browser</title>
+<meta name="description" content="Boot Linux 6.12 on a custom lightweight RISC-V RV64GC WebAssembly emulator directly in your browser — no QEMU, no SharedArrayBuffer.">
+<link rel="stylesheet" href="./vendor/xterm.css">
+<style>
+  :root{--bg:#0b0e14;--text:#e8eefc;--muted:#9aa7c7;--accent:#38e1ff;--ok:#4ade80;--line:#1c2745}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.55}
+  main{max-width:960px;margin:0 auto;padding:clamp(1.5rem,4vh,3rem) 1.25rem 3rem}
+  h1{font-size:1.85rem;margin:0 0 .25rem}
+  .sub{color:var(--muted);margin:0 0 1rem;font-size:.95rem}
+  .bar{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin-bottom:.9rem}
+  button{font:600 .92rem system-ui;padding:.55rem 1rem;border-radius:10px;border:1px solid var(--line);background:rgba(16,22,44,.9);color:var(--text);cursor:pointer}
+  button.primary{background:linear-gradient(92deg,#12b8dd,#2a7fff);color:#02141c;border-color:transparent}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .pill{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.78rem;color:var(--accent);border:1px solid var(--line);border-radius:999px;padding:.25rem .75rem}
+  #terminal{background:#000;border:1px solid var(--line);border-radius:12px;min-height:420px;padding:.45rem}
+  .note{color:var(--muted);font-size:.86rem;margin-top:.8rem}
+  a{color:var(--accent)}
+</style>
+</head>
+<body>
+<main>
+  <h1>RVA23 WebOS — RISC-V Linux Console</h1>
+  <p class="sub">Real kernel.org <strong>Linux 6.12</strong> + BusyBox running 100% client-side on a custom tiny RV64GC WebAssembly core (<strong>no QEMU</strong>, single-threaded WASM, no COOP/COEP headers).</p>
+  <div class="bar">
+    <button id="btnStart" class="primary">▶ Boot Linux</button>
+    <button id="btnReset" disabled>↺ Reset</button>
+    <button id="btnStop" disabled>⏹ Stop</button>
+    <span class="pill" id="statusText">idle — click Boot Linux</span>
+    <span class="pill" id="statsText">0.0 MIPS</span>
+  </div>
+  <div id="terminal" aria-label="Guest serial console"></div>
+  <p class="note">Try <code>uname -a</code>, <code>cat /proc/cpuinfo</code>, <code>free</code>, or <code>ls /</code> once the shell prompt appears. Runs in a Web Worker.</p>
+  <p class="note"><a href="https://github.com/premjithav/rva23-webos">GitHub repository ↗</a> · <a href="../">premjith.in home</a></p>
+</main>
+<script type="module">
+  import 'https://unpkg.com/xterm@5.3.0/lib/xterm.js';
+
+  const statusEl = document.getElementById('statusText');
+  const statsEl = document.getElementById('statsText');
+  const btnStart = document.getElementById('btnStart');
+  const btnReset = document.getElementById('btnReset');
+  const btnStop = document.getElementById('btnStop');
+
+  const term = new Terminal({ convertEol: true, cursorBlink: true, rows: 24, cols: 90 });
+  term.open(document.getElementById('terminal'));
+
+  let worker = null;
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+
+  term.onData((str) => {
+    if (!worker) return;
+    const data = encoder.encode(str);
+    worker.postMessage({ type: 'rx', data }, [data.buffer]);
+  });
+
+  function launch() {
+    if (worker) worker.terminate();
+    term.reset();
+    worker = new Worker('./vm-worker.js', { type: 'module' });
+    btnStart.disabled = true;
+    btnReset.disabled = false;
+    btnStop.disabled = false;
+
+    worker.onmessage = (ev) => {
+      const m = ev.data;
+      if (m.type === 'tx') {
+        term.write(decoder.decode(m.data, { stream: true }));
+      } else if (m.type === 'status') {
+        statusEl.textContent = m.text;
+      } else if (m.type === 'started') {
+        statusEl.textContent = `running (${(m.totalBytes / 1048576).toFixed(2)} MiB loaded)`;
+        term.focus();
+      } else if (m.type === 'stats') {
+        statsEl.textContent = `${(m.instret / 1e6).toFixed(1)}M insns · ${m.elapsed.toFixed(1)}s · ${m.mips.toFixed(1)} MIPS`;
+      } else if (m.type === 'halted') {
+        statusEl.textContent = 'halted';
+        btnStart.disabled = false;
+      } else if (m.type === 'error') {
+        statusEl.textContent = 'error: ' + m.message;
+        btnStart.disabled = false;
+      }
+    };
+
+    worker.postMessage({
+      type: 'start',
+      config: {
+        ramMb: 64,
+        biosUrl: './assets/fw-shim.elf',
+        kernelUrl: './assets/Image',
+        initrdUrl: './assets/initramfs.cpio.gz',
+        dtbUrl: './assets/virt.dtb',
+      },
+    });
+  }
+
+  btnStart.addEventListener('click', launch);
+  btnReset.addEventListener('click', launch);
+  btnStop.addEventListener('click', () => {
+    if (worker) { worker.terminate(); worker = null; }
+    statusEl.textContent = 'stopped';
+    btnStart.disabled = false;
+    btnStop.disabled = true;
+  });
+
+  window.__rvaTerm = term;
+  window.__rvaReady = true;
+</script>
+</body>
+</html>

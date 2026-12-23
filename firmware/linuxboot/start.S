@@ -1,23 +1,20 @@
     .section .text.boot
     .globl _start
-/* M-mode shim for Linux boot: delegate traps/IRQs to S-mode, provide a
- * minimal SBI (BASE/TIME/sPI), then jump to the kernel at 0x80200000
- * with a0=hartid, a1=DTB address (0x88000000). */
+/* M-mode shim for Linux boot: delegate traps/IRQs to S-mode, provide
+ * SBI v2.0 (BASE/TIME/sPI/DBCN/HSM/SRST + legacy putchar), then jump to
+ * the kernel at 0x80200000 with a0=hartid, a1=DTB address (0x83800000). */
 _start:
-    la   sp, _stack_top
-    la   t0, _stack_top
-    li   t1, 0x10000
-    sub  t0, t0, t1
-    csrw mscratch, t0        # dedicated M-handler stack
     la   t0, __bss_start
     la   t1, __bss_end
-1:  beq  t0, t1, 2f
+1:  bgeu t0, t1, 2f
     sd   zero, 0(t0)
     addi t0, t0, 8
     j    1b
-2:  la   t0, mtrap
+2:  la   sp, _mstack_top
+    csrw mscratch, sp        # dedicated M-handler stack inside reserved 0x80000000..0x80200000
+    la   t0, mtrap
     csrw mtvec, t0
-    li   t0, 0xB1F3          # medeleg (not ecall-from-S bit9, not ecall-from-M bit11)
+    li   t0, 0xB1FF          # medeleg: delegate exceptions except ecall-from-S (9) & ecall-from-M (11)
     csrw medeleg, t0
     li   t0, 0x222           # mideleg: SSIP | STIP | SEIP
     csrw mideleg, t0
@@ -30,7 +27,7 @@ _start:
     li   t0, 0x80200000      # kernel entry
     csrw mepc, t0
     csrr a0, mhartid
-    li   a1, 0x88000000      # DTB address (fixed layout, see README/docs)
+    li   a1, 0x83800000      # DTB address (inside 64 MiB layout)
     mret
 
     .align 4
@@ -67,62 +64,137 @@ mtrap:
 
     csrr t0, mcause
     bltz t0, mtrap_interrupt
-    li   t1, 9
-    bne  t0, t1, mtrap_loop
+    li   t1, 9               # ecall from S-mode
+    bne  t0, t1, mtrap_fault
+
+    li   t0, 0x01            # legacy console putchar
+    beq  a7, t0, sbi_legacy_putchar
+    li   t0, 0x10            # BASE
+    beq  a7, t0, sbi_base
     li   t0, 0x54494D45      # TIME
     beq  a7, t0, sbi_time
-    li   t0, 0x42415345      # BASE
-    beq  a7, t0, sbi_base
-    li   t0, 0x73504903      # sPI
+    li   t0, 0x735049        # sPI
     beq  a7, t0, sbi_ipi
+    li   t0, 0x4442434E      # DBCN
+    beq  a7, t0, sbi_dbcn
+    li   t0, 0x48534D        # HSM
+    beq  a7, t0, sbi_hsm
+    li   t0, 0x53525354      # SRST
+    beq  a7, t0, sbi_srst
     j    sbi_notsup
-sbi_time:
-    bnez a6, sbi_time_get
-    li   t0, 0x2004000       # CLINT mtimecmp (a0 = deadline)
-    sd   a0, 0(t0)
-    csrr t1, mip
-    li   t2, -33             # ~STIP
-    and  t1, t1, t2
-    csrw mip, t1
+
+sbi_legacy_putchar:
+    li   t0, 0x10000000
+    sb   a0, 0(t0)
     li   a0, 0
     li   a1, 0
     j    ecall_done
-sbi_time_get:
-    li   t0, 1
-    bne  a6, t0, sbi_notsup
-    li   t0, 0x200BFF8       # CLINT mtime
-    ld   t1, 0(t0)
-    mv   a0, t1
-    srli a1, t1, 32
-    j    ecall_done
+
 sbi_base:
-    bnez a6, sbi_base_probe
-    li   a0, (3 << 24)       # SBI spec version 3.0
-    li   a1, 0
+    li   t0, 0
+    beq  a6, t0, sbi_base_spec
+    li   t0, 1
+    beq  a6, t0, sbi_base_impl_id
+    li   t0, 2
+    beq  a6, t0, sbi_base_impl_ver
+    li   t0, 3
+    beq  a6, t0, sbi_base_probe
+    li   t0, 6
+    ble  a6, t0, sbi_ret_zero  # mvendorid/marchid/mimpid -> 0
+    j    sbi_notsup
+sbi_base_spec:
+    li   a0, 0
+    li   a1, (2 << 24)       # SBI v2.0
+    j    ecall_done
+sbi_base_impl_id:
+    li   a0, 0
+    li   a1, 0x52563233
+    j    ecall_done
+sbi_base_impl_ver:
+    li   a0, 0
+    li   a1, 1
     j    ecall_done
 sbi_base_probe:
-    li   t0, 1               # probe: a0 = extension id; support TIME/BASE/sPI
-    beq  a6, t0, sbi_notsup  # (func ids other than get_vedor_ext handled below)
+    li   t0, 0x10
+    beq  a0, t0, sbi_probe_yes
     li   t0, 0x54494D45
-    beq  a0, t0, sbi_probe_ok
-    li   t0, 0x42415345
-    beq  a0, t0, sbi_probe_ok
-    li   t0, 0x73504903
-    beq  a0, t0, sbi_probe_ok
-    j    sbi_notsup
-sbi_probe_ok:
+    beq  a0, t0, sbi_probe_yes
+    li   t0, 0x735049
+    beq  a0, t0, sbi_probe_yes
+    li   t0, 0x4442434E
+    beq  a0, t0, sbi_probe_yes
+    li   t0, 0x48534D
+    beq  a0, t0, sbi_probe_yes
+    li   t0, 0x53525354
+    beq  a0, t0, sbi_probe_yes
     li   a0, 0
     li   a1, 0
     j    ecall_done
+sbi_probe_yes:
+    li   a0, 0
+    li   a1, 1
+    j    ecall_done
+
+sbi_time:
+    bnez a6, sbi_notsup
+    li   t0, 0x2004000       # CLINT mtimecmp
+    sd   a0, 0(t0)
+    li   t2, 32              # clear STIP (bit 5)
+    csrc mip, t2
+    j    sbi_ret_zero
+
 sbi_ipi:
     bnez a6, sbi_notsup
     li   t0, 1
-    and  t0, a0, t0          # hartmask bit0 only (single hart)
-    beqz t0, sbi_ipi_done
-    li   t1, 0x2000000       # CLINT msip for hart0
+    and  t0, a0, t0
+    beqz t0, sbi_ret_zero
+    li   t1, 0x2000000       # CLINT msip hart0
     li   t2, 1
     sw   t2, 0(t1)
-sbi_ipi_done:
+    j    sbi_ret_zero
+
+sbi_dbcn:
+    li   t0, 2               # FID 2: debug_console_write_byte
+    beq  a6, t0, sbi_dbcn_byte
+    bnez a6, sbi_notsup      # FID 0: debug_console_write (a0=num_bytes, a1=addr_lo, a2=addr_hi)
+    beqz a0, sbi_ret_zero
+    mv   t0, a1              # phys addr
+    mv   t1, a0              # count
+    li   t2, 0x10000000
+1:  lbu  t3, 0(t0)
+    sb   t3, 0(t2)
+    addi t0, t0, 1
+    addi t1, t1, -1
+    bnez t1, 1b
+    mv   a1, a0              # bytes written
+    li   a0, 0
+    j    ecall_done
+sbi_dbcn_byte:
+    li   t0, 0x10000000
+    sb   a0, 0(t0)
+    j    sbi_ret_zero
+
+sbi_hsm:
+    li   t0, 2               # FID 2: hart_get_status
+    bne  a6, t0, sbi_notsup
+    bnez a0, sbi_hsm_inv
+    li   a0, 0
+    li   a1, 0               # STARTED
+    j    ecall_done
+sbi_hsm_inv:
+    li   a0, -3              # SBI_ERR_INVALID_PARAM
+    li   a1, 0
+    j    ecall_done
+
+sbi_srst:
+    bnez a6, sbi_notsup
+    li   t0, 0x100000        # SiFive test finisher
+    li   t1, 0x5555
+    sw   t1, 0(t0)
+1:  wfi
+    j    1b
+
+sbi_ret_zero:
     li   a0, 0
     li   a1, 0
     j    ecall_done
@@ -136,18 +208,35 @@ ecall_done:
     addi t0, t0, 4
     csrw mepc, t0
     j    mtrap_done
+
 mtrap_interrupt:
     andi t0, t0, 0xff
     li   t1, 7               # machine timer
-    bne  t0, t1, mtrap_loop
+    bne  t0, t1, mtrap_fault
     li   t2, 32              # STIP
     csrs mip, t2
     li   t2, -1
     li   t1, 0x2004000
     sd   t2, 0(t1)
     j    mtrap_done
-mtrap_loop:
-    j    mtrap_loop
+
+mtrap_fault:
+    /* Print "[MTRAP]\n" to UART so no fault can ever hang silently */
+    li   t0, 0x10000000
+    li   t1, '['; sb t1, 0(t0)
+    li   t1, 'M'; sb t1, 0(t0)
+    li   t1, 'T'; sb t1, 0(t0)
+    li   t1, 'R'; sb t1, 0(t0)
+    li   t1, 'A'; sb t1, 0(t0)
+    li   t1, 'P'; sb t1, 0(t0)
+    li   t1, ']'; sb t1, 0(t0)
+    li   t1, '\n'; sb t1, 0(t0)
+    li   t0, 0x100000        # signal failure exit if SiFive test finisher is mapped
+    li   t1, 0x3333
+    sw   t1, 0(t0)
+1:  wfi
+    j    1b
+
 mtrap_done:
     ld x1, 0(sp)
     ld x5, 40(sp)
