@@ -102,6 +102,7 @@
     <button id="btnStart" class="primary">▶ Boot Linux</button>
     <button id="btnReset" disabled>↺ Reset</button>
     <button id="btnStop" disabled>⏹ Stop</button>
+    <button id="btnWipe" title="Delete saved VM snapshot (next boot will be cold)">Reset disk</button>
     <span class="pill" id="statusText">idle — click Boot Linux</span>
     <span class="pill stats" id="statsText">0.0 MIPS</span>
   </div>
@@ -130,6 +131,11 @@
   <p class="note">The desktop auto-starts on boot: drag windows, open <code>Term</code> for a real shell process, use <code>Files</code> and <code>Edit</code> — all running guest-side on Linux. Everything executes locally in a Web Worker; nothing leaves your machine.</p>
   <p class="note"><a href="https://github.com/premjithav/rva23-webos">GitHub repository ↗</a> · <a href="../">premjith.in home</a></p>
 </main>
+<script>
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+</script>
 <script type="module">
   import 'https://unpkg.com/xterm@5.3.0/lib/xterm.js';
 
@@ -255,6 +261,8 @@
         if (!initialWinsizeSent && lastTxTail.includes('~ #')) {
           initialWinsizeSent = true;
           worker?.postMessage({ type: 'booted' });
+          window.__rvaBooted = true;
+          setTimeout(() => worker?.postMessage({ type: 'snapshot' }), 3000);
           scheduleWinsizeSync();
         }
       } else if (m.type === 'fb') {
@@ -270,8 +278,12 @@
         statusEl.textContent = m.text;
       } else if (m.type === 'started') {
         document.getElementById('loadBar').classList.remove('on');
-        statusEl.textContent = `running (${(m.totalBytes / 1048576).toFixed(2)} MiB loaded)`;
+        statusEl.textContent = m.restored
+          ? `running — restored snapshot (${(m.totalBytes / 1048576).toFixed(2)} MiB loaded)`
+          : `running (${(m.totalBytes / 1048576).toFixed(2)} MiB loaded)`;
         term.focus();
+      } else if (m.type === 'snapshot-done') {
+        if (stopAfterSnapshot) finishStop();
       } else if (m.type === 'stats') {
         window.__rvaStats = m;
         statsEl.textContent = `${(m.instret / 1e6).toFixed(1)}M insns · ${m.elapsed.toFixed(1)}s · ${m.mips.toFixed(1)} MIPS`;
@@ -298,11 +310,29 @@
 
   btnStart.addEventListener('click', launch);
   btnReset.addEventListener('click', launch);
-  btnStop.addEventListener('click', () => {
+  let stopAfterSnapshot = false;
+  function finishStop() {
     if (worker) { worker.terminate(); worker = null; }
+    stopAfterSnapshot = false;
     statusEl.textContent = 'stopped';
     resetStartBtn();
     btnStop.disabled = true;
+  }
+  btnStop.addEventListener('click', () => {
+    if (worker && window.__rvaBooted) {
+      stopAfterSnapshot = true;
+      statusEl.textContent = 'saving snapshot…';
+      worker.postMessage({ type: 'snapshot' });
+      setTimeout(() => { if (stopAfterSnapshot) finishStop(); }, 4000);
+      return;
+    }
+    finishStop();
+  });
+  document.getElementById('btnWipe').addEventListener('click', () => {
+    if (!confirm('Delete the saved VM snapshot? Next boot will be a cold boot.')) return;
+    const req = indexedDB.deleteDatabase('rva23-webos');
+    req.onsuccess = req.onerror = req.onblocked = () => location.reload();
+    setTimeout(() => location.reload(), 1500);
   });
 
   document.getElementById('btnFs').addEventListener('click', () => {
