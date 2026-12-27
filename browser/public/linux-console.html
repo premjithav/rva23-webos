@@ -55,6 +55,11 @@
   .hd-btn:hover{color:var(--accent);border-color:var(--accent)}
   #fbCanvas{width:100%;max-width:640px;height:auto;aspect-ratio:4/3;background:#02040a;display:block;margin:0 auto;touch-action:none;cursor:pointer}
   #fbCanvas:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+  .sharebar{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;padding:.5rem .9rem;border-top:1px solid var(--line);font-size:.8rem;color:var(--muted)}
+  #kbd{padding:.55rem .9rem;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:.3rem;background:var(--surface-2)}
+  #kbd .krow{display:flex;gap:.3rem;flex-wrap:wrap;justify-content:center}
+  #kbd button{font-family:var(--mono);font-size:.8rem;min-width:2.1rem;padding:.45rem .4rem;border-radius:.5rem;border:1px solid var(--line);background:var(--surface-3);color:var(--text);cursor:pointer}
+  #kbd button:active{background:var(--accent);color:#02141c}
   .cpu-peek{border-top:1px solid var(--line);padding:.45rem .9rem;font-family:var(--mono);font-size:.72rem;color:var(--muted)}
   .cpu-peek summary{cursor:pointer;color:var(--text)}
   .cpu-peekBody{white-space:pre-wrap;padding-top:.35rem;color:var(--ok)}
@@ -120,22 +125,30 @@
       </select>
     </label>
     <button id="btnTour" title="Guided tour of the WebOS page">Guided tour</button>
-    <span class="pill" id="statusText">idle — click Boot Linux</span>
+    <span class="pill" id="statusText" aria-live="polite">idle — click Boot Linux</span>
     <span class="pill stats" id="statsText">0.0 MIPS</span>
   </div>
   <div class="loadbar" id="loadBar" aria-hidden="true"><i id="loadFill"></i></div>
 
   <div class="grid">
     <section class="card display-card" aria-label="Guest display">
-      <div class="card-hd"><span class="live-dot" aria-hidden="true"></span><span class="ttl">Display</span><span class="hint">click for mouse + keyboard · drag windows</span><button id="btnFs" class="hd-btn" aria-label="Fullscreen display" title="Fullscreen">⛶</button></div>
+      <div class="card-hd"><span class="live-dot" aria-hidden="true"></span><span class="ttl">Display</span><span class="hint">click for mouse + keyboard · drag windows</span><button id="btnKbd" class="hd-btn" aria-label="Toggle on-screen keyboard" title="On-screen keyboard" style="width:auto;padding:.2rem .5rem">Keys</button><button id="btnFs" class="hd-btn" aria-label="Fullscreen display" title="Fullscreen">⛶</button></div>
       <div class="display-wrap"><canvas id="fbCanvas" width="640" height="480" tabindex="0" aria-label="Guest simplefb display"></canvas></div>
+      <div id="kbd" hidden aria-label="On-screen keyboard"></div>
+      <div class="sharebar">
+        <button id="btnShot" class="qcmd" aria-label="Download guest display as PNG screenshot">Save screenshot</button>
+        <button id="btnLink" class="qcmd" aria-label="Copy a link that replays the last quick command">Copy link</button>
+        <button id="btnExport" class="qcmd" aria-label="Download a file from guest /root">Export /root file…</button>
+        <button id="btnSound" class="qcmd" aria-label="Toggle mission sounds" aria-pressed="false">Sound: off</button>
+        <span>tip: drop a file onto the display to import it into guest /root</span>
+      </div>
       <details id="cpuPeek" class="cpu-peek">
         <summary>CPU peek</summary>
         <div class="cpu-peekBody" id="cpuPeekBody">boot the VM to see live counters</div>
       </details>
     </section>
     <section class="card term-card" aria-label="Serial console">
-      <div class="card-hd"><span class="live-dot" aria-hidden="true"></span><span class="ttl">ttyS0</span><span class="hint">serial console — click and type</span></div>
+      <div class="card-hd"><span class="live-dot" aria-hidden="true"></span><span class="ttl">ttyS0</span><span class="hint">serial console — click and type</span><button id="btnCopy" class="hd-btn" aria-label="Copy terminal selection" title="Copy selection" style="width:auto;padding:.2rem .5rem">Copy</button><button id="btnPaste" class="hd-btn" aria-label="Paste clipboard into guest terminal" title="Paste from clipboard" style="width:auto;padding:.2rem .5rem">Paste</button></div>
       <div id="terminal"></div>
   <div class="qbar term-foot" aria-label="Quick commands">
     <span class="lbl">Try</span>
@@ -191,6 +204,17 @@
     const xpEl = document.getElementById('xpText');
     if (xpEl) xpEl.textContent = `${xp} XP`;
     if (doneMissions.size >= 6) document.getElementById('m-badge')?.removeAttribute('hidden');
+    beepSound();
+  }
+  function beepSound() {
+    if (!soundOn) return;
+    try {
+      audioCtx ??= new (window.AudioContext || window.webkitAudioContext)();
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.frequency.value = 880; g.gain.setValueAtTime(0.08, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.12);
+      o.connect(g).connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.13);
+    } catch {}
   }
   const statusEl = document.getElementById('statusText');
   const statsEl = document.getElementById('statsText');
@@ -312,6 +336,10 @@
       const m = ev.data;
       if (m.type === 'tx') {
         const text = decoder.decode(m.data, { stream: true });
+        if (exportState) {
+          exportState.buf += text;
+          if (exportState.buf.includes('__EXPEND__')) finishExport();
+        }
         term.write(text);
         lastTxTail = (lastTxTail + text).slice(-300);
         if (!initialWinsizeSent && lastTxTail.includes('~ #')) {
@@ -321,6 +349,12 @@
           missionDone('m-prompt');
           setTimeout(() => worker?.postMessage({ type: 'snapshot' }), 3000);
           scheduleWinsizeSync();
+          const cmdParam = new URLSearchParams(location.search).get('cmd');
+          if (cmdParam) {
+            const clean = cmdParam.replace(/[\r\n]/g, ' ').slice(0, 120);
+            lastCmd = clean;
+            setTimeout(() => sendRx(clean + '\n'), 900);
+          }
         }
       } else if (m.type === 'fb') {
         const band = new ImageData(new Uint8ClampedArray(m.data.buffer), fbCanvas.width, m.h ?? fbCanvas.height);
@@ -452,11 +486,141 @@
   document.querySelectorAll('.qcmd').forEach((btn) => {
     btn.addEventListener('click', () => {
       if (!worker) { statusEl.textContent = 'boot the VM first, then use quick commands'; return; }
+      lastCmd = btn.dataset.cmd;
       const data = encoder.encode(btn.dataset.cmd + '\n');
       worker.postMessage({ type: 'rx', data }, [data.buffer]);
       term.focus();
     });
   });
+
+  /* ---- Step 5: sharing, import/export, clipboard, kbd, sound ---- */
+  let lastCmd = '';
+  let soundOn = false;
+  let audioCtx = null;
+  let exportState = null;
+  const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+  function sendRx(str) {
+    if (!worker) return;
+    const d = encoder.encode(str);
+    worker.postMessage({ type: 'rx', data: d }, [d.buffer]);
+  }
+  function downloadBlob(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  document.getElementById('btnShot')?.addEventListener('click', () => {
+    fbCanvas.toBlob((blob) => { if (blob) downloadBlob(blob, 'rv64gc-webos.png'); }, 'image/png');
+    statusEl.textContent = 'screenshot saved (rv64gc-webos.png)';
+  });
+  document.getElementById('btnLink')?.addEventListener('click', async () => {
+    const u = new URL(location.href);
+    if (lastCmd) u.searchParams.set('cmd', lastCmd);
+    const link = u.toString();
+    try { await navigator.clipboard.writeText(link); statusEl.textContent = 'link copied: ' + link; }
+    catch { prompt('Copy this link:', link); }
+  });
+  document.getElementById('btnCopy')?.addEventListener('click', async () => {
+    const sel = term.getSelection?.() || '';
+    if (!sel) { statusEl.textContent = 'select terminal text first, then Copy'; return; }
+    try { await navigator.clipboard.writeText(sel); statusEl.textContent = 'copied to clipboard'; }
+    catch { statusEl.textContent = 'clipboard unavailable in this browser'; }
+  });
+  document.getElementById('btnPaste')?.addEventListener('click', async () => {
+    try { const t = await navigator.clipboard.readText(); if (t) { sendRx(t); missionDone('m-type'); statusEl.textContent = 'pasted into guest'; } }
+    catch { statusEl.textContent = 'paste blocked by browser — click the terminal and press Ctrl+V'; }
+  });
+  document.getElementById('btnSound')?.addEventListener('click', (ev) => {
+    soundOn = !soundOn;
+    ev.currentTarget.textContent = soundOn ? 'Sound: on' : 'Sound: off';
+    ev.currentTarget.setAttribute('aria-pressed', String(soundOn));
+    if (soundOn) beepSound();
+  });
+  function finishExport() {
+    const st = exportState;
+    exportState = null;
+    const lines = st.buf.split(/\r?\n/);
+    const i0 = lines.indexOf('__EXPSTART__'), i1 = lines.indexOf('__EXPEND__');
+    if (i0 < 0 || i1 < 0 || i1 <= i0 + 1) { statusEl.textContent = 'export failed (empty or missing file?)'; return; }
+    const b64 = lines.slice(i0 + 1, i1).join('').replace(/[^A-Za-z0-9+/=]/g, '');
+    try {
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      downloadBlob(new Blob([bytes]), st.name);
+      statusEl.textContent = `exported ${st.name} (${bytes.length} B)`;
+    } catch { statusEl.textContent = 'export failed (decode error)'; }
+  }
+  document.getElementById('btnExport')?.addEventListener('click', () => {
+    if (!worker || !window.__rvaBooted) { statusEl.textContent = 'boot the VM first, then export'; return; }
+    const name = (prompt('Guest file to export from /root:', 'welcome.txt') || '').replace(/[^A-Za-z0-9._-]/g, '');
+    if (!name) return;
+    exportState = { name: name.replace(/.*\//, ''), buf: '' };
+    statusEl.textContent = `exporting /root/${exportState.name}…`;
+    sendRx(`echo __EXPSTART__\nbase64 /root/${exportState.name}\necho __EXPEND__\n`);
+    setTimeout(() => { if (exportState) { exportState = null; statusEl.textContent = 'export failed (timeout)'; } }, 9000);
+  });
+  async function importFile(file) {
+    if (!worker || !window.__rvaBooted) { statusEl.textContent = 'boot the VM first, then drop files to import'; return; }
+    const name = (file.name.replace(/[^A-Za-z0-9._-]/g, '_') || 'imported.txt').slice(-60);
+    if (file.size > 65536) { statusEl.textContent = `${file.name}: too large (64 KiB max for import)`; return; }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let b64 = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) b64 += btoa(String.fromCharCode(...bytes.subarray(i, i + 0x8000)));
+    statusEl.textContent = `importing ${name} (${bytes.length} B)…`;
+    sendRx('rm -f /root/.import.b64\n');
+    for (let i = 0; i < b64.length; i += 100) {
+      sendRx(`printf %s '${b64.slice(i, i + 100)}' >>/root/.import.b64\n`);
+      await sleepMs(25);
+    }
+    sendRx(`base64 -d /root/.import.b64 > /root/${name} && rm -f /root/.import.b64; ls -l /root/${name}\n`);
+    missionDone('m-type');
+    statusEl.textContent = `imported ${name} into guest /root (see ls output in terminal)`;
+  }
+  const displayCard = document.querySelector('.display-card');
+  displayCard.addEventListener('dragover', (e) => { e.preventDefault(); displayCard.classList.add('tour-hl'); });
+  displayCard.addEventListener('dragleave', () => displayCard.classList.remove('tour-hl'));
+  displayCard.addEventListener('drop', (e) => {
+    e.preventDefault();
+    displayCard.classList.remove('tour-hl');
+    for (const f of e.dataTransfer.files || []) importFile(f).catch(() => { statusEl.textContent = 'import failed for ' + f.name; });
+  });
+  /* On-screen keyboard (for touch devices without a physical keyboard). */
+  const kbd = document.getElementById('kbd');
+  const KROWDEF = [
+    ['Digit1','1'],['Digit2','2'],['Digit3','3'],['Digit4','4'],['Digit5','5'],['Digit6','6'],['Digit7','7'],['Digit8','8'],['Digit9','9'],['Digit0','0'],['Minus','-'],['Equal','='],['Backspace','⌫'],
+  ];
+  const KROWS2 = [
+    ['KeyQ','Q'],['KeyW','W'],['KeyE','E'],['KeyR','R'],['KeyT','T'],['KeyY','Y'],['KeyU','U'],['KeyI','I'],['KeyO','O'],['KeyP','P'],
+    ['KeyA','A'],['KeyS','S'],['KeyD','D'],['KeyF','F'],['KeyG','G'],['KeyH','H'],['KeyJ','J'],['KeyK','K'],['KeyL','L'],
+    ['KeyZ','Z'],['KeyX','X'],['KeyC','C'],['KeyV','V'],['KeyB','B'],['KeyN','N'],['KeyM','M'],['Comma',','],['Period','.'],['Slash','/'],
+  ];
+  function kbdRow(keys) {
+    const row = document.createElement('div');
+    row.className = 'krow';
+    for (const [code, label] of keys) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.setAttribute('aria-label', 'Key ' + label);
+      b.addEventListener('click', () => {
+        const kc = KEYMAP[code];
+        if (!kc) return;
+        sendInput([[1, kc, 1], [0, 0, 0]]);
+        setTimeout(() => sendInput([[1, kc, 0], [0, 0, 0]]), 70);
+        missionDone('m-type');
+      });
+      row.appendChild(b);
+    }
+    return row;
+  }
+  kbd.appendChild(kbdRow(KROWDEF));
+  kbd.appendChild(kbdRow(KROWS2.slice(0, 10)));
+  kbd.appendChild(kbdRow(KROWS2.slice(10, 19)));
+  kbd.appendChild(kbdRow([...KROWS2.slice(19), ['Space', 'Space'], ['Enter', 'Enter']]));
+  document.getElementById('btnKbd')?.addEventListener('click', () => { kbd.hidden = !kbd.hidden; });
 
   window.__rvaTerm = term;
   window.__rvaReady = true;
