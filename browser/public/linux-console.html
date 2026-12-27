@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RV64GC WebOS — RV64 Linux in Browser</title>
 <meta name="description" content="Boot Linux 6.12 on a custom lightweight RISC-V RV64GC WebAssembly emulator directly in your browser — no QEMU, no SharedArrayBuffer.">
+<link rel="canonical" href="https://premjith.in/rva23/">
+<meta property="og:title" content="RV64GC WebOS — RV64 Linux in your browser">
+<meta property="og:description" content="Boot real Linux 6.12 on a custom RV64GC WebAssembly emulator — shell, desktop and apps, 100% in-browser.">
+<meta property="og:type" content="website">
 <link rel="stylesheet" href="./vendor/xterm.css">
 <style>
   :root{
@@ -57,6 +61,7 @@
   #fbCanvas:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   .sharebar{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;padding:.5rem .9rem;border-top:1px solid var(--line);font-size:.8rem;color:var(--muted)}
   #kbd{padding:.55rem .9rem;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:.3rem;background:var(--surface-2)}
+  #kbd[hidden]{display:none}
   #kbd .krow{display:flex;gap:.3rem;flex-wrap:wrap;justify-content:center}
   #kbd button{font-family:var(--mono);font-size:.8rem;min-width:2.1rem;padding:.45rem .4rem;border-radius:.5rem;border:1px solid var(--line);background:var(--surface-3);color:var(--text);cursor:pointer}
   #kbd button:active{background:var(--accent);color:#02141c}
