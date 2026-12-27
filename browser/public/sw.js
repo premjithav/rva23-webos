@@ -1,6 +1,6 @@
 // RV64GC WebOS offline cache (same-origin only).
 // Version by cache name; bump when assets change incompatibly.
-const CACHE = 'rv64gc-v1';
+const CACHE = 'rv64gc-v2';
 const PRECACHE = [
   './linux-console.html',
   './vm-worker.js',
@@ -10,6 +10,7 @@ const PRECACHE = [
   './assets/Image',
   './assets/initramfs.cpio.gz',
   './assets/virt.dtb',
+  './assets/virt-800.dtb',
   './vendor/xterm.css',
 ];
 self.addEventListener('install', (event) => {

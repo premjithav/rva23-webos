@@ -79,6 +79,13 @@ INITRD_END=$((0x82000000 + INITRD_SIZE))
 printf -v INITRD_END_HEX '0x%x' "$INITRD_END"
 sed "s/__INITRD_END__/$INITRD_END_HEX/" kernel/config/virt.dts > /tmp/virt-patched.dts
 dtc -I dts -O dtb -o kernel/build/virt.dtb /tmp/virt-patched.dts
+# 800x600 variant DTB (simplefb only; reserved region unchanged)
+sed -e 's/0x83c00000 0x00000000 0x0012c000/0x83c00000 0x00000000 0x001d4c00/' \
+    -e 's/width = <640>/width = <800>/' \
+    -e 's/height = <480>/height = <600>/' \
+    -e 's/stride = <2560>/stride = <3200>/' \
+    /tmp/virt-patched.dts > /tmp/virt800-patched.dts
+dtc -I dts -O dtb -o kernel/build/virt-800.dtb /tmp/virt800-patched.dts
 
 echo "== ELF ISA sanity check =="
 readelf -h "$K/vmlinux" | grep -E 'Class|Flags|Entry'

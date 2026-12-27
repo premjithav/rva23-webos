@@ -20,6 +20,7 @@ _start:
     csrw mideleg, t0
     li   t0, -1
     csrw mcounteren, t0
+    csrw scounteren, t0        # like OpenSBI: let S/U-mode read cycle/time/instret (vDSO rdtime)
     li   t0, (1 << 7)        # mie.MTIE
     csrs mie, t0
     li   t0, (1 << 11) | (1 << 7)   # MPP=S, MPIE=1
