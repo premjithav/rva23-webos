@@ -143,17 +143,25 @@ typedef struct {
     long anim_ms;             /* open-animation start (monotonic ms), 0 = none */
 } Win;
 
-static Win g_wins[3] = {
+#define NWIN 7
+static Win g_wins[NWIN] = {
     {0, "Terminal (/bin/sh)", 56, 36, 346, 254, true, false, false, 0, 0, 0, 0, 0},
     {1, "Files (/root)",      410, 40, 214, 210, true, false, false, 0, 0, 0, 0, 0},
     {2, "Editor",             8, 302, 624, 148, true, false, false, 0, 0, 0, 0, 0},
+    {3, "SysMon",             430, 252, 200, 176, false, false, false, 0, 0, 0, 0, 0},
+    {4, "Calculator",         96, 92, 186, 228, false, false, false, 0, 0, 0, 0, 0},
+    {5, "Snake",              300, 64, 252, 232, false, false, false, 0, 0, 0, 0, 0},
+    {6, "Paint",              118, 128, 340, 248, false, false, false, 0, 0, 0, 0, 0},
 };
-static int g_order[3] = {1, 2, 0}; /* back -> front */
+static int g_order[NWIN] = {1, 2, 3, 4, 5, 6, 0}; /* back -> front */
+static const char *WIN_SHORT[NWIN] = {"Term", "Files", "Edit", "SysMon", "Calc", "Snake", "Paint"};
+static int taskbar_bw(void) { int bw = (W - 76 - 150) / NWIN; return bw < 44 ? 44 : bw; }
 static int g_focus = 0;
 static int g_drag = -1, g_dx = 0, g_dy = 0;
 static int g_mx = 320, g_my = 240;
 static int g_shift = 0;
 static int g_menu_open = 0;
+static int g_btn_down = 0;
 static long g_fps_frames = 0, g_fps_last_ms = 0;
 static int g_fps = 0;
 
@@ -240,13 +248,138 @@ static void save_editor(void) {
 
 static void bring_front(int id) {
     int pos = 0;
-    for (int i = 0; i < 3; i++) if (g_order[i] == id) pos = i;
-    for (int i = pos; i < 2; i++) g_order[i] = g_order[i + 1];
-    g_order[2] = id;
+    for (int i = 0; i < NWIN; i++) if (g_order[i] == id) pos = i;
+    for (int i = pos; i < NWIN - 1; i++) g_order[i] = g_order[i + 1];
+    g_order[NWIN - 1] = id;
     g_focus = id;
     if (!g_wins[id].open || g_wins[id].minimized) g_wins[id].anim_ms = now_ms();
     g_wins[id].open = true;
     g_wins[id].minimized = false;
+}
+
+/* ---- SysMon ---- */
+static long sm_prev[4] = {0, 0, 0, 0};
+static int sm_cpu = 0, sm_mem = 0;
+static char sm_load[16] = "0.00", sm_up[16] = "0:00";
+static long sm_last_ms = -100000;
+static void sysmon_refresh(long now) {
+    if (now - sm_last_ms < 1000) return;
+    sm_last_ms = now;
+    FILE *f = fopen("/proc/stat", "r");
+    if (f) {
+        long long a = 0, b = 0, c = 0, d = 0;
+        if (fscanf(f, "cpu %lld %lld %lld %lld", &a, &b, &c, &d) == 4) {
+            long cur[4] = {a, b, c, d};
+            long total_prev = sm_prev[0] + sm_prev[1] + sm_prev[2] + sm_prev[3];
+            long total_cur = cur[0] + cur[1] + cur[2] + cur[3];
+            long idle_prev = sm_prev[3] + sm_prev[1];
+            long idle_cur = cur[3] + cur[1];
+            if (total_cur > total_prev && sm_prev[0] + sm_prev[2] > 0)
+                sm_cpu = (int)(100 * (1.0 - (double)(idle_cur - idle_prev) / (double)(total_cur - total_prev)));
+            memcpy(sm_prev, cur, sizeof(cur));
+        }
+        fclose(f);
+    }
+    f = fopen("/proc/meminfo", "r");
+    if (f) {
+        char line[64];
+        long total = 0, avail = 0;
+        while (fgets(line, sizeof(line), f)) {
+            long v = 0;
+            if (sscanf(line, "MemTotal: %ld", &v) == 1) total = v;
+            else if (sscanf(line, "MemAvailable: %ld", &v) == 1) avail = v;
+            if (total && avail) break;
+        }
+        fclose(f);
+        if (total > 0) sm_mem = (int)(100 * (total - avail) / total);
+    }
+    f = fopen("/proc/loadavg", "r");
+    if (f) { if (fscanf(f, "%15s", sm_load) != 1) sm_load[0] = '\0'; fclose(f); }
+    f = fopen("/proc/uptime", "r");
+    if (f) {
+        double up = 0;
+        if (fscanf(f, "%lf", &up) == 1) snprintf(sm_up, sizeof(sm_up), "%ld:%02ld", (long)(up / 60), (long)((long)up % 60));
+        fclose(f);
+    }
+}
+
+/* ---- Calculator ---- */
+static char calc_entry[32] = "0";
+static double calc_acc = 0;
+static char calc_op = 0;
+static int calc_fresh = 1;
+static void calc_format(char *dst, size_t n, double v) {
+    if (v == (double)(long long)v && v < 9.007199254740992e15 && v > -9.007199254740992e15)
+        snprintf(dst, n, "%lld", (long long)v);
+    else
+        snprintf(dst, n, "%.6g", v);
+}
+static void calc_press(char b) {
+    if (b >= '0' && b <= '9') {
+        if (calc_fresh) { snprintf(calc_entry, sizeof(calc_entry), "%c", b); calc_fresh = 0; }
+        else if (strlen(calc_entry) < 18) { size_t L = strlen(calc_entry); calc_entry[L] = b; calc_entry[L + 1] = '\0'; }
+    } else if (b == 'C') {
+        snprintf(calc_entry, sizeof(calc_entry), "0"); calc_acc = 0; calc_op = 0; calc_fresh = 1;
+    } else if (b == '+' || b == '-' || b == '*' || b == '/') {
+        double cur = atof(calc_entry);
+        if (calc_op) {
+            if (calc_op == '+') calc_acc += cur; else if (calc_op == '-') calc_acc -= cur;
+            else if (calc_op == '*') calc_acc *= cur; else if (calc_op == '/') calc_acc = cur == 0 ? 0 : calc_acc / cur;
+        } else calc_acc = cur;
+        calc_op = b; calc_fresh = 1;
+        calc_format(calc_entry, sizeof(calc_entry), calc_acc);
+    } else if (b == '=') {
+        if (calc_op) {
+            double cur = atof(calc_entry);
+            if (calc_op == '+') calc_acc += cur; else if (calc_op == '-') calc_acc -= cur;
+            else if (calc_op == '*') calc_acc *= cur; else if (calc_op == '/') calc_acc = cur == 0 ? 0 : calc_acc / cur;
+            calc_op = 0;
+            calc_format(calc_entry, sizeof(calc_entry), calc_acc);
+            calc_fresh = 1;
+        }
+    }
+}
+static const char *CALC_KEYS[4][4] = {{"7","8","9","/"},{"4","5","6","*"},{"1","2","3","-"},{"0","C","=","+"}};
+
+/* ---- Snake ---- */
+#define SN_GW 22
+#define SN_GH 15
+#define SN_CELL 10
+static int sn_x[256], sn_y[256], sn_len = 0;
+static int sn_dx = 1, sn_dy = 0, sn_fx = 10, sn_fy = 7, sn_score = 0, sn_alive = 0;
+static long sn_last_ms = 0;
+static void snake_reset(void) {
+    sn_len = 3;
+    for (int i = 0; i < 3; i++) { sn_x[i] = 8 - i; sn_y[i] = 7; }
+    sn_dx = 1; sn_dy = 0; sn_score = 0; sn_alive = 1;
+    sn_fx = 14; sn_fy = 7;
+}
+static void snake_step(void) {
+    if (!sn_alive || sn_len <= 0) return;
+    int hx = sn_x[0] + sn_dx, hy = sn_y[0] + sn_dy;
+    if (hx < 0 || hy < 0 || hx >= SN_GW || hy >= SN_GH) { sn_alive = 0; return; }
+    for (int i = 0; i < sn_len - 1; i++)
+        if (sn_x[i] == hx && sn_y[i] == hy) { sn_alive = 0; return; }
+    for (int i = sn_len - 1; i > 0; i--) { sn_x[i] = sn_x[i - 1]; sn_y[i] = sn_y[i - 1]; }
+    sn_x[0] = hx; sn_y[0] = hy;
+    if (hx == sn_fx && hy == sn_fy && sn_len < 255) {
+        sn_score += 10;
+        sn_x[sn_len] = sn_x[sn_len - 1]; sn_y[sn_len] = sn_y[sn_len - 1]; sn_len++;
+        sn_fx = 2 + (int)((sn_score * 37 + (long)now_ms()) % (SN_GW - 4));
+        sn_fy = 2 + (int)((sn_score * 53 + (long)now_ms() / 7) % (SN_GH - 4));
+    }
+}
+
+/* ---- Paint ---- */
+#define PT_W 155
+#define PT_H 85
+static uint8_t pt_buf[PT_W * PT_H];
+static int pt_color = 1; /* index into palette below (0 = eraser) */
+static const uint32_t PT_PAL[8] = {0};
+static uint32_t pt_pal_rgb(int idx) {
+    static const uint8_t pal[8][3] = {{240,240,240},{10,10,14},{230,60,60},{60,220,120},{60,140,255},{250,210,60},{60,225,255},{200,110,255}};
+    if (idx < 0 || idx > 7) return rgb(0, 0, 0);
+    return rgb(pal[idx][0], pal[idx][1], pal[idx][2]);
 }
 
 static void draw_wallpaper(void) {
@@ -332,6 +465,73 @@ static void draw_window(Win *w, long now) {
             cx += 6;
         }
         if (foc && cy + 8 < y + hh - 6) fill_rect(cx, cy, 5, 8, rgb(56, 225, 255));
+    } else if (w->id == 3) { /* SysMon */
+        sysmon_refresh(now);
+        char line[64];
+        draw_text(x + 10, y + 30, "CPU (RV64GC emulator)", C_MUTED);
+        fill_rect(x + 10, y + 42, ww - 20, 14, rgb(18, 28, 52));
+        fill_rect(x + 10, y + 42, (ww - 20) * sm_cpu / 100, 14, rgb(56, 225, 255));
+        snprintf(line, sizeof(line), "%d%%", sm_cpu);
+        draw_text(x + 14, y + 46, line, rgb(6, 10, 16));
+        draw_text(x + 10, y + 66, "Memory", C_MUTED);
+        fill_rect(x + 10, y + 78, ww - 20, 14, rgb(18, 28, 52));
+        fill_rect(x + 10, y + 78, (ww - 20) * sm_mem / 100, 14, rgb(245, 180, 30));
+        snprintf(line, sizeof(line), "%d%%", sm_mem);
+        draw_text(x + 14, y + 82, line, rgb(6, 10, 16));
+        snprintf(line, sizeof(line), "Loadavg %s   Uptime %s", sm_load, sm_up);
+        draw_text(x + 10, y + 104, line, C_TEXT);
+        draw_text(x + 10, y + 120, "Linux 6.12 - BusyBox initramfs", C_MUTED);
+        draw_text(x + 10, y + 136, "Type neofetch in Terminal!", rgb(245, 180, 30));
+    } else if (w->id == 4) { /* Calculator */
+        draw_rect(x + 8, y + 24, ww - 16, 30, rgb(34, 48, 82));
+        char disp[48];
+        if (calc_op) snprintf(disp, sizeof(disp), "%.10g %c", calc_acc, calc_op);
+        else snprintf(disp, sizeof(disp), "%s", calc_entry);
+        draw_text(x + 14, y + 34, disp, rgb(167, 243, 184));
+        for (int r = 0; r < 4; r++)
+            for (int c = 0; c < 4; c++) {
+                int bx = x + 10 + c * 42, by = y + 62 + r * 32;
+                const char *lab = CALC_KEYS[r][c];
+                uint32_t bg = rgb(28, 44, 76);
+                if (lab[0] == '=') bg = rgb(26, 110, 68);
+                else if (lab[0] == 'C') bg = rgb(150, 50, 50);
+                fill_rect(bx, by, 36, 26, bg);
+                draw_text(bx + 14, by + 9, lab, C_TEXT);
+            }
+    } else if (w->id == 5) { /* Snake */
+        if (sn_len == 0) snake_reset();
+        char line[64];
+        snprintf(line, sizeof(line), "Score %d", sn_score);
+        draw_text(x + 10, y + 28, line, rgb(245, 180, 30));
+        fill_rect(x + ww - 78, y + 24, 68, 18, rgb(32, 54, 88));
+        draw_text(x + ww - 68, y + 29, "Restart", C_TEXT);
+        int bx0 = x + 12, by0 = y + 50;
+        fill_rect(bx0 - 2, by0 - 2, SN_GW * SN_CELL + 4, SN_GH * SN_CELL + 4, rgb(6, 10, 16));
+        if (sn_fx >= 0) {
+            uint32_t fc = ((now / 400) % 2) ? rgb(230, 60, 60) : rgb(160, 40, 40);
+            fill_rect(bx0 + sn_fx * SN_CELL + 1, by0 + sn_fy * SN_CELL + 1, SN_CELL - 2, SN_CELL - 2, fc);
+        }
+        for (int i = sn_len - 1; i >= 0; i--) {
+            uint32_t col = i == 0 ? rgb(120, 255, 170) : rgb(56, 200, 110);
+            fill_rect(bx0 + sn_x[i] * SN_CELL + 1, by0 + sn_y[i] * SN_CELL + 1, SN_CELL - 2, SN_CELL - 2, col);
+        }
+        if (!sn_alive) draw_text(bx0 + 40, by0 + SN_GH * SN_CELL / 2, "GAME OVER - Restart", rgb(230, 60, 60));
+        else draw_text(x + 10, y + hh - 16, "Arrows or WASD to move", C_MUTED);
+    } else if (w->id == 6) { /* Paint */
+        for (int i = 0; i < 8; i++) {
+            int bx = x + 10 + i * 24;
+            fill_rect(bx, y + 26, 20, 20, pt_pal_rgb(i));
+            draw_rect(bx, y + 26, 20, 20, pt_color == i ? rgb(255, 255, 255) : rgb(45, 62, 100));
+        }
+        fill_rect(x + ww - 64, y + 26, 54, 18, rgb(150, 50, 50));
+        draw_text(x + ww - 52, y + 31, "Clear", rgb(240, 248, 255));
+        int bx0 = x + 10, by0 = y + 54;
+        fill_rect(bx0 - 1, by0 - 1, PT_W * 2 + 2, PT_H * 2 + 2, rgb(34, 48, 82));
+        for (int r = 0; r < PT_H; r++)
+            for (int c = 0; c < PT_W; c++) {
+                uint8_t v = pt_buf[r * PT_W + c];
+                if (v) fill_rect(bx0 + c * 2, by0 + r * 2, 2, 2, pt_pal_rgb(v - 1));
+            }
     }
 }
 
@@ -353,9 +553,11 @@ static void render_desktop(void) {
     draw_wallpaper();
 
     /* Desktop icons (focus/open the matching window) */
-    draw_icon(8, 40, "T_", "Term", g_focus == 0);
-    draw_icon(8, 104, "F_", "Files", g_focus == 1);
-    draw_icon(8, 168, "E_", "Edit", g_focus == 2);
+    {
+        static const char *gly[NWIN] = {"T_", "F_", "E_", "S_", "C_", "G_", "P_"};
+        for (int i = 0; i < NWIN; i++)
+            draw_icon(8, 40 + i * 54, gly[i], WIN_SHORT[i], g_focus == i);
+    }
 
     /* Top bar */
     fill_rect(0, 0, W, 28, C_TOPBAR);
@@ -372,18 +574,18 @@ static void render_desktop(void) {
     draw_text(W - 52, 10, g_light ? "Day" : "Night", C_TEXT);
 
     /* Windows back -> front */
-    for (int oi = 0; oi < 3; oi++) {
+    for (int oi = 0; oi < NWIN; oi++) {
         Win *w = &g_wins[g_order[oi]];
         draw_window(w, now);
     }
 
     /* Start menu (above taskbar, left) */
     if (g_menu_open) {
-        int mw = 190, mh = 168, mx = 6, my = H - 26 - mh - 4;
+        int mw = 190, mh = 236, mx = 6, my = H - 26 - mh - 4;
         fill_rect(mx, my, mw, mh, C_TOPBAR);
         draw_rect(mx, my, mw, mh, C_BORFOC);
-        const char *items[5] = {"Terminal", "Files", "Editor", g_light ? "Theme: Light" : "Theme: Dark", "About RV64GC WebOS"};
-        for (int i = 0; i < 5; i++) {
+        const char *items[9] = {"Terminal", "Files", "Editor", "SysMon", "Calculator", "Snake", "Paint", g_light ? "Theme: Light" : "Theme: Dark", "About RV64GC WebOS"};
+        for (int i = 0; i < 9; i++) {
             int iy = my + 10 + i * 24;
             if (g_mx >= mx && g_mx < mx + mw && g_my >= iy && g_my < iy + 20)
                 fill_rect(mx + 4, iy - 3, mw - 8, 20, rgb(28, 52, 84));
@@ -397,15 +599,18 @@ static void render_desktop(void) {
     fill_rect(0, ty, W, 1, rgb(56, 225, 255));
     fill_rect(4, ty + 3, 64, 20, rgb(34, 88, 130));
     draw_text(12, ty + 9, "Menu", rgb(240, 248, 255));
-    for (int i = 0; i < 3; i++) {
-        Win *w = &g_wins[i];
-        int bx = 76 + i * 112;
-        uint32_t bg = w->minimized ? rgb(22, 30, 52) : (g_focus == i ? rgb(34, 88, 130) : rgb(28, 38, 68));
-        fill_rect(bx, ty + 3, 104, 20, bg);
-        char lbl[40];
-        snprintf(lbl, sizeof(lbl), "%s%s", w->title, w->minimized ? " _" : "");
-        if (text_w(lbl) > 96) lbl[16] = '\0';
-        draw_text(bx + 6, ty + 9, lbl, C_TEXT);
+    {
+        int bw = taskbar_bw();
+        for (int i = 0; i < NWIN; i++) {
+            Win *w = &g_wins[i];
+            int bx = 76 + i * (bw + 2);
+            uint32_t bg = w->minimized || !w->open ? rgb(22, 30, 52) : (g_focus == i ? rgb(34, 88, 130) : rgb(28, 38, 68));
+            fill_rect(bx, ty + 3, bw, 20, bg);
+            char lbl[40];
+            snprintf(lbl, sizeof(lbl), "%s%s", WIN_SHORT[i], w->minimized ? " _" : "");
+            while (text_w(lbl) > bw - 8 && strlen(lbl) > 1) lbl[strlen(lbl) - 1] = '\0';
+            draw_text(bx + 4, ty + 9, lbl, C_TEXT);
+        }
     }
     {
         struct timespec ts;
@@ -441,9 +646,10 @@ static void handle_click(int x, int y) {
     /* Taskbar */
     if (y >= H - 26) {
         if (x >= 4 && x < 68) { g_menu_open = !g_menu_open; return; }
-        for (int i = 0; i < 3; i++) {
-            int bx = 76 + i * 112;
-            if (x >= bx && x < bx + 104) {
+        int tbw = taskbar_bw();
+        for (int i = 0; i < NWIN; i++) {
+            int bx = 76 + i * (tbw + 2);
+            if (x >= bx && x < bx + tbw) {
                 Win *w = &g_wins[i];
                 if (w->minimized || !w->open) { w->minimized = false; bring_front(i); }
                 else if (g_focus == i) { w->minimized = true; }
@@ -455,13 +661,13 @@ static void handle_click(int x, int y) {
     }
     /* Start menu */
     if (g_menu_open) {
-        int mw = 190, mh = 168, mx = 6, my = H - 26 - mh - 4;
+        int mw = 190, mh = 236, mx = 6, my = H - 26 - mh - 4;
         if (x >= mx && x < mx + mw && y >= my && y < my + mh) {
             int idx = (y - (my + 10)) / 24;
             g_menu_open = 0;
-            if (idx >= 0 && idx < 3) bring_front(idx);
-            else if (idx == 3) { g_light = !g_light; apply_theme(); }
-            else if (idx == 4) { load_editor("welcome.txt"); bring_front(2); }
+            if (idx >= 0 && idx < NWIN) bring_front(idx);
+            else if (idx == 7) { g_light = !g_light; apply_theme(); }
+            else if (idx == 8) { load_editor("welcome.txt"); bring_front(2); }
             return;
         }
         g_menu_open = 0;
@@ -477,12 +683,12 @@ static void handle_click(int x, int y) {
     }
     /* Desktop icons */
     if (x >= 8 && x < 48) {
-        for (int i = 0; i < 3; i++) {
-            int iy = 40 + i * 64;
+        for (int i = 0; i < NWIN; i++) {
+            int iy = 40 + i * 54;
             if (y >= iy && y < iy + 46) { bring_front(i); return; }
         }
     }
-    for (int oi = 2; oi >= 0; oi--) {
+    for (int oi = NWIN - 1; oi >= 0; oi--) {
         Win *w = &g_wins[g_order[oi]];
         if (!w->open || w->minimized) continue;
         if (x >= w->x && x < w->x + w->w && y >= w->y && y < w->y + w->h) {
@@ -505,7 +711,7 @@ static void handle_click(int x, int y) {
                 if (x >= bx0 + 44 && x < bx0 + 62) {
                     w->open = false;
                     if (g_focus == w->id) {
-                        for (int j = 2; j >= 0; j--) {
+                        for (int j = NWIN - 1; j >= 0; j--) {
                             Win *o = &g_wins[g_order[j]];
                             if (o->open && !o->minimized) { g_focus = o->id; break; }
                         }
@@ -543,6 +749,19 @@ static void handle_click(int x, int y) {
                 if (y >= w->y + 23 && y < w->y + 41 && x >= w->x + w->w - 64 && x < w->x + w->w - 8) {
                     save_editor();
                 }
+            } else if (w->id == 4) { /* Calculator grid */
+                int cc = (x - (w->x + 10)) / 42, rr = (y - (w->y + 62)) / 32;
+                if (cc >= 0 && cc < 4 && rr >= 0 && rr < 4) calc_press(CALC_KEYS[rr][cc][0]);
+            } else if (w->id == 5) { /* Snake restart */
+                if (y >= w->y + 24 && y < w->y + 42 && x >= w->x + w->w - 78 && x < w->x + w->w - 10) snake_reset();
+            } else if (w->id == 6) { /* Paint palette / clear */
+                if (y >= w->y + 26 && y < w->y + 46) {
+                    if (x >= w->x + w->w - 64 && x < w->x + w->w - 10) memset(pt_buf, 0, sizeof(pt_buf));
+                    else {
+                        int pi = (x - (w->x + 10)) / 24;
+                        if (pi >= 0 && pi < 8 && x < w->x + 10 + pi * 24 + 20) pt_color = pi;
+                    }
+                }
             }
             return;
         }
@@ -555,7 +774,7 @@ int main(void) {
     if (access("/root/welcome.txt", F_OK) != 0) {
         int fd = open("/root/welcome.txt", O_WRONLY | O_CREAT | O_TRUNC, 0644);
         if (fd >= 0) {
-            const char *msg = "RV64GC WebOS on RISC-V Linux 6.12!\nEdit & click Save.\n";
+            const char *msg = "RV64GC WebOS on RISC-V Linux 6.12!\nEdit & click Save.\nTry: SysMon, Snake, Paint, neofetch\n";
             write(fd, msg, strlen(msg));
             close(fd);
         }
@@ -614,13 +833,29 @@ int main(void) {
                             if (dw->y < 28) dw->y = 28;
                         }
                     }
+                    if (g_btn_down && g_focus == 6 && g_wins[6].open) {
+                        Win *pw = &g_wins[6];
+                        int cx = (g_mx - (pw->x + 10)) / 2, cy = (g_my - (pw->y + 54)) / 2;
+                        if (cx >= 0 && cx < PT_W && cy >= 0 && cy < PT_H) {
+                            pt_buf[cy * PT_W + cx] = (uint8_t)(pt_color + 1);
+                            dirty = true;
+                        }
+                    }
                 } else if (ev.type == EV_KEY) {
                     if (ev.code == BTN_LEFT) {
+                        g_btn_down = ev.value ? 1 : 0;
                         if (ev.value) handle_click(g_mx, g_my);
                         else {
                             if (g_drag >= 0) snap_window(&g_wins[g_drag]);
                             g_drag = -1;
                         }
+                        dirty = true;
+                    } else if (ev.value && g_focus == 5 && (ev.code == 103 || ev.code == 108 || ev.code == 105 || ev.code == 106)) {
+                        /* Snake arrow keys: 103 up, 108 down, 105 left, 106 right */
+                        if (ev.code == 103 && sn_dy == 0) { sn_dx = 0; sn_dy = -1; }
+                        else if (ev.code == 108 && sn_dy == 0) { sn_dx = 0; sn_dy = 1; }
+                        else if (ev.code == 105 && sn_dx == 0) { sn_dx = -1; sn_dy = 0; }
+                        else if (ev.code == 106 && sn_dx == 0) { sn_dx = 1; sn_dy = 0; }
                         dirty = true;
                     } else if (ev.code == KEY_LEFTSHIFT || ev.code == KEY_RIGHTSHIFT) {
                         g_shift = ev.value;
@@ -628,6 +863,19 @@ int main(void) {
                         char ch = key_to_ascii(ev.code, g_shift);
                         if (ch && g_focus == 0 && g_pty >= 0) {
                             write(g_pty, &ch, 1);
+                        } else if (ch && g_focus == 4) {
+                            if ((ch >= '0' && ch <= '9') || ch == '+' || ch == '-' || ch == '*' || ch == '/' || ch == '=')
+                                calc_press(ch == '\n' ? '=' : ch);
+                            else if (ch == 'c' || ch == 'C') calc_press('C');
+                            dirty = true;
+                        } else if (ch && g_focus == 5) {
+                            char lc = (ch >= 'A' && ch <= 'Z') ? (char)(ch + 32) : ch;
+                            if (lc == 'w' && sn_dy == 0) { sn_dx = 0; sn_dy = -1; }
+                            else if (lc == 's' && sn_dy == 0) { sn_dx = 0; sn_dy = 1; }
+                            else if (lc == 'a' && sn_dx == 0) { sn_dx = -1; sn_dy = 0; }
+                            else if (lc == 'd' && sn_dx == 0) { sn_dx = 1; sn_dy = 0; }
+                            else if (ch == ' ' && !sn_alive) snake_reset();
+                            dirty = true;
                         } else if (ch && g_focus == 2) {
                             if (ch == '\b') { if (g_ed_len > 0) g_ed_buf[--g_ed_len] = '\0'; dirty = true; }
                             else if (ch == '\n') { if (g_ed_len < (int)sizeof(g_ed_buf) - 2) g_ed_buf[g_ed_len++] = ch; g_ed_buf[g_ed_len] = '\0'; dirty = true; }
@@ -639,10 +887,18 @@ int main(void) {
         }
         /* keep animating windows / clock ticking */
         long now = now_ms();
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < NWIN; i++) {
             if (g_wins[i].anim_ms && now - g_wins[i].anim_ms >= 160) g_wins[i].anim_ms = 0;
             if (g_wins[i].anim_ms) dirty = true;
         }
+        static long loop_tick = 0;
+        loop_tick++;
+        if (g_focus == 5 && g_wins[5].open && !g_wins[5].minimized && sn_alive && now - sn_last_ms >= 50) {
+            snake_step();
+            sn_last_ms = now;
+            dirty = true;
+        }
+        if (g_wins[3].open && !g_wins[3].minimized && loop_tick % 50 == 0) dirty = true;
         if (dirty) render_desktop();
         usleep(20000);
     }

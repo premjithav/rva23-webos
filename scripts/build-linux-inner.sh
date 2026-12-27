@@ -70,6 +70,7 @@ cp rootfs/overlay/init "$ROOTFS/init"; chmod +x "$ROOTFS/init"
 mkdir -p "$ROOTFS/usr/bin"
 riscv64-linux-gnu-gcc -O2 -static -o "$ROOTFS/usr/bin/fb-demo" rootfs/overlay/fb-demo.c
 riscv64-linux-gnu-gcc -O2 -static -o "$ROOTFS/usr/bin/rva23-desktop" rootfs/overlay/gui/rva23-desktop.c -lutil
+cp rootfs/overlay/neofetch "$ROOTFS/usr/bin/neofetch"; chmod +x "$ROOTFS/usr/bin/neofetch"
 mkdir -p "$ROOTFS/proc" "$ROOTFS/sys" "$ROOTFS/dev"
 ( cd "$ROOTFS" && find . -print0 | cpio --null -o --format=newc 2>/dev/null | gzip -9 > /work/rootfs/build/initramfs.cpio.gz )
 
