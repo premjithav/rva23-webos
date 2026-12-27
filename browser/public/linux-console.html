@@ -254,6 +254,7 @@
         lastTxTail = (lastTxTail + text).slice(-300);
         if (!initialWinsizeSent && lastTxTail.includes('~ #')) {
           initialWinsizeSent = true;
+          worker?.postMessage({ type: 'booted' });
           scheduleWinsizeSync();
         }
       } else if (m.type === 'fb') {
@@ -272,6 +273,7 @@
         statusEl.textContent = `running (${(m.totalBytes / 1048576).toFixed(2)} MiB loaded)`;
         term.focus();
       } else if (m.type === 'stats') {
+        window.__rvaStats = m;
         statsEl.textContent = `${(m.instret / 1e6).toFixed(1)}M insns · ${m.elapsed.toFixed(1)}s · ${m.mips.toFixed(1)} MIPS`;
       } else if (m.type === 'halted') {
         statusEl.textContent = 'halted';

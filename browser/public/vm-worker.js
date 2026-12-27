@@ -8,6 +8,8 @@ let bootStartMs = 0;
 let lastFbMs = 0;
 let idleDelay = 0;
 let prevFb = null;
+let lastWfi = 0;
+let silentTicks = 0;
 const FB_OFFSET = 0x03C00000;
 const FB_BYTES = 640 * 480 * 4;
 const FB_W = 640, FB_H = 480;
@@ -83,6 +85,7 @@ async function startVm(cfg) {
   loadAssetToVm(dtb, 0x83800000n);
 
   bootStartMs = performance.now();
+  lastWfi = 0;
   running = true;
   postMessage({ type: 'started', totalBytes: bios.length + kernel.length + initrd.length + dtb.length });
   tick();
@@ -115,15 +118,24 @@ function sendDirtyFb(src) {
 }
 
 let inputKick = false;
+let booted = false;
 function tick() {
   if (!running) return;
   // When backed off (idle), run only a small batch per wake-up so the
   // guest's WFI time-fast-forward loop can't burn a full core; any
   // input or output activity restores full-size batches immediately.
-  const budget = idleDelay >= 50 ? 5000 : 300000;
+  const budget = idleDelay >= 50 ? 50000 : 300000;
   const steps = Module._vm_step(budget);
   const n = Module._vm_uart_tx(txBufPtr, 8192);
-  let activity = n > 0 || inputKick;
+  const wfiNow = Module._vm_wfi_count ? Module._vm_wfi_count() : 0;
+  const wfiDelta = wfiNow - lastWfi;
+  lastWfi = wfiNow;
+  // Busy = pre-prompt boot, any I/O (tx/input), or fewer than 20
+  // consecutive silent batches. Framebuffer-only changes (fbcon cursor
+  // blink) do NOT count: an idle desktop must be allowed to back off.
+  // (Guest WFI counts proved unreliable as an idle signal here.)
+  if (n > 0 || inputKick) silentTicks = 0; else silentTicks++;
+  let activity = !booted || n > 0 || inputKick || silentTicks < 20;
   inputKick = false;
   if (n > 0) {
     const slice = heapU8().slice(txBufPtr, txBufPtr + n);
@@ -133,7 +145,7 @@ function tick() {
   if (now - lastFbMs >= 50) {
     lastFbMs = now;
     const fbPtr = Module._vm_ram_ptr(FB_OFFSET);
-    if (fbPtr && sendDirtyFb(heapU8().subarray(fbPtr, fbPtr + FB_BYTES))) activity = true;
+    if (fbPtr) sendDirtyFb(heapU8().subarray(fbPtr, fbPtr + FB_BYTES)); // fb changes alone don't count as busy (fbcon blink)
     // (activity for backoff is I/O-based, not step count: an idle guest
     // still executes full batches spinning through WFI fast-forwards)
   }
@@ -141,7 +153,7 @@ function tick() {
   const instret = Module._vm_instret();
   const elapsed = (now - bootStartMs) / 1000;
   const mips = elapsed > 0 ? (instret / 1e6 / elapsed) : 0;
-  postMessage({ type: 'stats', instret, elapsed, mips, halted: Module._vm_is_halted() !== 0 });
+  postMessage({ type: 'stats', instret, elapsed, mips, halted: Module._vm_is_halted() !== 0, idleDelay, booted, wfiDelta });
 
   if (Module._vm_is_halted() || steps === 0) {
     running = false;
@@ -169,6 +181,8 @@ self.onmessage = async (ev) => {
   try {
     if (msg.type === 'start') {
       await startVm(msg.config);
+    } else if (msg.type === 'booted') {
+      booted = true;
     } else if (msg.type === 'rx' && Module) {
       const bytes = msg.data;
       for (let i = 0; i < bytes.length; i++) Module._vm_uart_rx(bytes[i]);
