@@ -1,4 +1,4 @@
-# RVA23 WebOS
+# RV64GC WebOS
 
 A browser-based RISC-V application processor that boots a real Linux
 operating system inside a desktop web browser, using QEMU compiled to

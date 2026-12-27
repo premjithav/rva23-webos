@@ -1,0 +1,135 @@
+/dts-v1/;
+
+/* QEMU-virt-shaped DTB for RVA23 WebOS (64 MiB compact layout):
+ *   RAM       0x80000000 (64 MiB: 0x80000000..0x84000000)
+ *   Reserved  0x80000000..0x80200000 (OpenSBI / M-shim)
+ *   Kernel    0x80200000
+ *   Initramfs 0x82000000 (end patched by scripts/build-linux-inner.sh)
+ *   DTB       0x83800000 */
+
+/ {
+    model = "RVA23 WebOS virt";
+    compatible = "rva23-webos,virt", "riscv-virtio";
+
+    #address-cells = <2>;
+    #size-cells = <2>;
+
+    chosen {
+        #address-cells = <2>;
+        #size-cells = <2>;
+        ranges;
+        bootargs = "console=tty0 console=ttyS0 earlycon=uart8250,mmio,0x10000000 loglevel=7 rdinit=/init";
+        stdout-path = "/soc/serial@10000000";
+        linux,initrd-start = <0x00000000 0x82000000>;
+        linux,initrd-end = <0x00000000 __INITRD_END__>;
+
+        framebuffer@83c00000 {
+            compatible = "simple-framebuffer";
+            reg = <0x00000000 0x83c00000 0x00000000 0x0012c000>;
+            width = <640>;
+            height = <480>;
+            stride = <2560>;
+            format = "a8b8g8r8";
+            status = "okay";
+        };
+    };
+
+    memory@80000000 {
+        device_type = "memory";
+        reg = <0x00000000 0x80000000 0x00000000 0x04000000>;
+    };
+
+    reserved-memory {
+        #address-cells = <2>;
+        #size-cells = <2>;
+        ranges;
+
+        firmware@80000000 {
+            reg = <0x00000000 0x80000000 0x00000000 0x00200000>;
+            no-map;
+        };
+
+        framebuffer@83c00000 {
+            reg = <0x00000000 0x83c00000 0x00000000 0x00200000>;
+            no-map;
+        };
+    };
+
+    cpus {
+        #address-cells = <1>;
+        #size-cells = <0>;
+        timebase-frequency = <10000000>;
+
+        cpu0: cpu@0 {
+            device_type = "cpu";
+            reg = <0>;
+            status = "okay";
+            compatible = "riscv";
+            riscv,isa-base = "rv64i";
+            riscv,isa = "rv64imafdc_zicsr_zifencei";
+            riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "zicsr", "zifencei";
+            mmu-type = "riscv,sv39";
+
+            cpu0_intc: interrupt-controller {
+                #interrupt-cells = <1>;
+                #address-cells = <0>;
+                compatible = "riscv,cpu-intc";
+                interrupt-controller;
+            };
+        };
+    };
+
+    soc {
+        #address-cells = <2>;
+        #size-cells = <2>;
+        compatible = "simple-bus";
+        ranges;
+
+        test@100000 {
+            compatible = "sifive,test1", "sifive,test0", "syscon";
+            reg = <0x00000000 0x00100000 0x00000000 0x1000>;
+        };
+
+        clint@2000000 {
+            compatible = "riscv,aclint-mtimer", "sifive,clint0";
+            reg = <0x00000000 0x02000000 0x00000000 0x10000>;
+            interrupts-extended = <&cpu0_intc 7>, <&cpu0_intc 3>;
+        };
+
+        plic: plic@c000000 {
+            #interrupt-cells = <1>;
+            interrupt-controller;
+            compatible = "sifive,plic-1.0.0", "riscv,plic0";
+            reg = <0x00000000 0x0c000000 0x00000000 0x04000000>;
+            riscv,ndev = <32>;
+            interrupts-extended = <&cpu0_intc 11>, <&cpu0_intc 9>;
+        };
+
+        serial: serial@10000000 {
+            compatible = "ns16550a";
+            reg = <0x00000000 0x10000000 0x00000000 0x100>;
+            clock-frequency = <3686400>;
+            reg-io-width = <1>;
+            reg-shift = <0>;
+            interrupt-parent = <&plic>;
+            interrupts = <10>;
+        };
+
+        input@10001000 {
+            compatible = "rva23,input";
+            reg = <0x00000000 0x10001000 0x00000000 0x100>;
+            interrupt-parent = <&plic>;
+            interrupts = <11>;
+        };
+    };
+
+    firmware {
+        riscv-sbi {
+            compatible = "riscv,sbi";
+        };
+    };
+
+    aliases {
+        serial0 = &serial;
+    };
+};

@@ -1,3 +1,6 @@
 [submodule "emulator/qemu-wasm"]
 	path = emulator/qemu-wasm
 	url = https://github.com/ktock/qemu-wasm
+[submodule "firmware/opensbi"]
+	path = firmware/opensbi
+	url = https://github.com/riscv-software-src/opensbi
