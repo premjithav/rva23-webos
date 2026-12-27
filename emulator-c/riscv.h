@@ -114,6 +114,7 @@ typedef struct {
     uint64_t f[32];
     uint64_t pc;
     uint64_t instret;
+    uint64_t wfi_count;
 
     uint64_t mstatus, mie, mip, medeleg, mideleg;
     uint64_t mtvec, mscratch, mepc, mcause, mtval, mcounteren, menvcfg;

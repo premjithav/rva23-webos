@@ -413,6 +413,7 @@ uint32_t rv64_run_batch(Machine *m, uint32_t max_cycles) {
                             if (c->priv < PRIV_S) { cpu_enter_trap(m, CAUSE_ILLEGAL_INSN, w); goto batch_break; }
                             tlb_flush_all(c);
                         } else if (imm12 == 0x105) { /* WFI */
+                            c->wfi_count++;
                             c->pc = next_pc;
                             machine_sync_interrupts(m);
                             if (pending_irq(c) == 0 && (c->mie & (MIP_MTIP | MIP_STIP)) != 0 && m->clint_mtimecmp != ~0ULL) {
