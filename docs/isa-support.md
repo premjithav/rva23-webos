@@ -4,8 +4,9 @@ Source of truth: `riscv/riscv-isa-manual` `src/profiles/rva23.adoc`
 (RVA23U64 + RVA23S64), cross-checked against QEMU v11.1.4
 `target/riscv/cpu.c` profile tables during Phase 0.
 
-**Current status: nothing is implemented or validated yet.**
-This document is the Phase 6 target manifest.
+**Current status (Step 6): RV64GC core implemented and Linux-boot-validated;
+RVA23 profile extensions beyond RV64GC are not implemented. See the
+implementation-status table below for the per-extension evidence.
 
 ## RVA23U64 mandatory (summary)
 
@@ -26,15 +27,33 @@ This document is the Phase 6 target manifest.
   Sscofpmf, Ssnpm (PMLEN 0/7 via senvcfg/henvcfg), Ssu64xl, **Sha**
   (augmented hypervisor extension)
 
-## Implementation status
+## Implementation status (actual, 2026-12-27)
 
-| Item | QEMU 8.2 (ktock pin) | QEMU v11.1.4 (upstream ref) | This project |
-|---|---|---|---|
-| RV64I/M/A/F/D/C baseline | present (verify in Ph.1) | present | Not started |
-| RVA22U64/S64 named profiles | partial (8.2-era) | present in `cpu.c` | Not started |
-| RVA23U64 profile | absent | present in `cpu.c` | Not started |
-| RVA23S64 profile (incl. Sha, Sstc, Svnapot, Ssnpm) | absent | present in `cpu.c` | Not started |
-| ACT4 arch-test validation | n/a | n/a | Phase 6/8, not run |
+The product core is the custom C RV64GC emulator in `emulator-c/`
+(compiled to a single-threaded ~37 KiB WASM module; native CLI build
+`build/rva23-vm` from the same sources). It boots kernel.org Linux
+6.12 + BusyBox to a shell and a simplefb desktop. **It is not
+RVA23-compliant** and must not be described as such.
+
+| Item | Status | Evidence |
+|---|---|---|
+| RV64I base | implemented | native CLI `--auto-test` PASS; browser boot |
+| M extension | implemented | same runs (kernel uses mul/div) |
+| A extension | implemented (LR/SC reservation) | kernel atomic paths during boot |
+| F + D extensions | implemented (`fpu.c`, incl. FCSR) | guest binaries use FP ABI (lp64d) |
+| C extension | implemented (`rvc.c`) | kernel `RISCV_ISA_C=y` boots |
+| Zicsr / Zifencei | implemented | CSR-rich S-mode kernel + shim |
+| Privilege M/S/U, Sv39 MMU | implemented | Linux boots in S-mode under the M-shim |
+| CLINT, PLIC (32 src), 16550 UART | implemented | IRQs 10/11 + timer work in guest |
+| Counters (cycle/time/instret) | implemented, gated by mcounteren/scounteren | vDSO `rdtime` works after shim sets scounteren (Step 3) |
+| SBI (BASE/TIME/sPI/DBCN/HSM/SRST) | implemented in M-shim (`firmware/linuxboot/start.S`) | kernel `RISCV_SBI=y` boots |
+| B extension (Zba/Zbb/Zbs, Zicond, ...) | **not implemented** | guest must be built for the RV64GC baseline (`-march=rv64imafdc...`); kernel config disables ZBA/ZBB/ZBKB etc. |
+| V (vector), Zvfhmin, Zvbb | not implemented | — |
+| Svnapot, Sstc, Svpbmt, Svinval, Sha, Sscofpmf, Ssnpm/Supm | not implemented | timer via CLINT+SBI TIME instead of Sstc |
+| ACT4 riscv-arch-test validation | not run | no ACT4 ELF set in this environment; closest evidence is the native CLI auto-test (6 guest commands) + full Linux boot in Chrome/Firefox-layout checks |
+
+Performance reference (measured): browser ~35 MIPS, native CLI
+78.2 MIPS (`::VERDICT:: PASS steps=162000000 seconds=2.072`).
 
 ## Rules
 

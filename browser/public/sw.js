@@ -1,6 +1,6 @@
 // RV64GC WebOS offline cache (same-origin only).
 // Version by cache name; bump when assets change incompatibly.
-const CACHE = 'rv64gc-v2';
+const CACHE = 'rv64gc-v3';
 const PRECACHE = [
   './linux-console.html',
   './vm-worker.js',
