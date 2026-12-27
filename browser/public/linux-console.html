@@ -55,6 +55,16 @@
   .hd-btn:hover{color:var(--accent);border-color:var(--accent)}
   #fbCanvas{width:100%;max-width:640px;height:auto;aspect-ratio:4/3;background:#02040a;display:block;margin:0 auto;touch-action:none;cursor:pointer}
   #fbCanvas:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+  .cpu-peek{border-top:1px solid var(--line);padding:.45rem .9rem;font-family:var(--mono);font-size:.72rem;color:var(--muted)}
+  .cpu-peek summary{cursor:pointer;color:var(--text)}
+  .cpu-peekBody{white-space:pre-wrap;padding-top:.35rem;color:var(--ok)}
+  .missions{margin-top:1rem}
+  .mission-list{list-style:none;margin:0;padding:.6rem .9rem;display:flex;flex-wrap:wrap;gap:.4rem .9rem;font-size:.82rem;color:var(--muted)}
+  .mission-list li.done{color:var(--ok)}
+  .tour-hl{outline:2px solid var(--accent)!important;outline-offset:2px}
+  #tourCard{position:fixed;left:50%;transform:translateX(-50%);bottom:1rem;z-index:50;background:var(--surface-2);border:1px solid var(--accent);border-radius:var(--r-lg);box-shadow:var(--shadow);padding:.9rem 1.1rem;max-width:min(92vw,480px)}
+  #tourCard p{margin:0 0 .6rem}
+  #tourCard button{margin-right:.5rem}
   .display-wrap{padding:.8rem;background:radial-gradient(520px 300px at 50% 0%,rgba(56,225,255,.06),transparent 70%)}
   .display-card:fullscreen{background:var(--surface);display:flex;flex-direction:column}
   .display-card:fullscreen .display-wrap{flex:1;display:flex;align-items:center;justify-content:center}
@@ -109,6 +119,7 @@
         <option value="800x600">800×600</option>
       </select>
     </label>
+    <button id="btnTour" title="Guided tour of the WebOS page">Guided tour</button>
     <span class="pill" id="statusText">idle — click Boot Linux</span>
     <span class="pill stats" id="statsText">0.0 MIPS</span>
   </div>
@@ -118,6 +129,10 @@
     <section class="card display-card" aria-label="Guest display">
       <div class="card-hd"><span class="live-dot" aria-hidden="true"></span><span class="ttl">Display</span><span class="hint">click for mouse + keyboard · drag windows</span><button id="btnFs" class="hd-btn" aria-label="Fullscreen display" title="Fullscreen">⛶</button></div>
       <div class="display-wrap"><canvas id="fbCanvas" width="640" height="480" tabindex="0" aria-label="Guest simplefb display"></canvas></div>
+      <details id="cpuPeek" class="cpu-peek">
+        <summary>CPU peek</summary>
+        <div class="cpu-peekBody" id="cpuPeekBody">boot the VM to see live counters</div>
+      </details>
     </section>
     <section class="card term-card" aria-label="Serial console">
       <div class="card-hd"><span class="live-dot" aria-hidden="true"></span><span class="ttl">ttyS0</span><span class="hint">serial console — click and type</span></div>
@@ -134,6 +149,24 @@
   </div>
 
 
+  <section class="card missions" id="missionsCard" aria-label="Missions">
+    <div class="card-hd"><span class="live-dot" aria-hidden="true"></span><span class="ttl">Missions</span><span class="hint" id="xpText">0 XP</span></div>
+    <ul class="mission-list">
+      <li id="m-boot" data-xp="10">☐ Boot Linux (10 XP)</li>
+      <li id="m-prompt" data-xp="10">☐ Reach the shell prompt (10 XP)</li>
+      <li id="m-click" data-xp="10">☐ Click the guest display (10 XP)</li>
+      <li id="m-type" data-xp="15">☐ Type a command or use a quick command (15 XP)</li>
+      <li id="m-snap" data-xp="15">☐ Save a snapshot — Stop the VM (15 XP)</li>
+      <li id="m-restore" data-xp="20">☐ Restore a saved session (20 XP)</li>
+      <li id="m-badge" hidden>★ Badge: WebOS Explorer</li>
+    </ul>
+  </section>
+
+  <div id="tourCard" hidden role="dialog" aria-label="Guided tour">
+    <p id="tourText"></p>
+    <button id="tourNext">Next</button><button id="tourClose">Close tour</button>
+  </div>
+
   <p class="note">The desktop auto-starts on boot: drag windows, open <code>Term</code> for a real shell process, use <code>Files</code> and <code>Edit</code> — all running guest-side on Linux. Everything executes locally in a Web Worker; nothing leaves your machine.</p>
   <p class="note"><a href="https://github.com/premjithav/rva23-webos">GitHub repository ↗</a> · <a href="../">premjith.in home</a></p>
 </main>
@@ -145,6 +178,20 @@
 <script type="module">
   import 'https://unpkg.com/xterm@5.3.0/lib/xterm.js';
 
+  const doneMissions = new Set();
+  function missionDone(id) {
+    if (doneMissions.has(id)) return;
+    const el = document.getElementById(id);
+    if (!el) return;
+    doneMissions.add(id);
+    el.classList.add('done');
+    el.textContent = el.textContent.replace('☐', '☑');
+    let xp = 0;
+    doneMissions.forEach((m) => { const e = document.getElementById(m); xp += Number(e?.dataset.xp || 0); });
+    const xpEl = document.getElementById('xpText');
+    if (xpEl) xpEl.textContent = `${xp} XP`;
+    if (doneMissions.size >= 6) document.getElementById('m-badge')?.removeAttribute('hidden');
+  }
   const statusEl = document.getElementById('statusText');
   const statsEl = document.getElementById('statsText');
   const btnStart = document.getElementById('btnStart');
@@ -208,6 +255,7 @@
   });
   fbCanvas.addEventListener('pointerdown', (ev) => {
     const [x, y] = canvasXY(ev); // before focus(): focusing may scroll the page and shift the rect
+    missionDone('m-click');
     try { fbCanvas.setPointerCapture(ev.pointerId); } catch {}
     fbCanvas.focus({ preventScroll: true });
     sendInput([[3, 0, x], [3, 1, y], [1, 0x110, 1], [0, 0, 0]]);
@@ -247,6 +295,7 @@
 
   term.onData((str) => {
     if (!worker) return;
+    missionDone('m-type');
     const data = encoder.encode(str);
     worker.postMessage({ type: 'rx', data }, [data.buffer]);
   });
@@ -269,6 +318,7 @@
           initialWinsizeSent = true;
           worker?.postMessage({ type: 'booted' });
           window.__rvaBooted = true;
+          missionDone('m-prompt');
           setTimeout(() => worker?.postMessage({ type: 'snapshot' }), 3000);
           scheduleWinsizeSync();
         }
@@ -284,6 +334,8 @@
       } else if (m.type === 'status') {
         statusEl.textContent = m.text;
       } else if (m.type === 'started') {
+        missionDone('m-boot');
+        if (m.restored) missionDone('m-restore');
         if (m.fbW && m.fbH) {
           fbCanvas.width = m.fbW; fbCanvas.height = m.fbH;
           fbCanvas.style.maxWidth = m.fbW + 'px';
@@ -297,10 +349,18 @@
           : `running (${(m.totalBytes / 1048576).toFixed(2)} MiB loaded)`;
         term.focus();
       } else if (m.type === 'snapshot-done') {
+        if (m.ok) missionDone('m-snap');
         if (stopAfterSnapshot) finishStop();
       } else if (m.type === 'stats') {
         window.__rvaStats = m;
         statsEl.textContent = `${(m.instret / 1e6).toFixed(1)}M insns · ${m.elapsed.toFixed(1)}s · ${m.mips.toFixed(1)} MIPS`;
+        const peek = document.getElementById('cpuPeek');
+        if (peek?.open) {
+          document.getElementById('cpuPeekBody').textContent =
+            `instret ${Math.floor(m.instret).toLocaleString()} · ${m.elapsed.toFixed(1)}s · ${m.mips.toFixed(1)} MIPS\n` +
+            `idleDelay ${m.idleDelay}ms · booted ${m.booted} · halted ${m.halted} · wfiΔ ${m.wfiDelta}\n` +
+            `framebuffer ${fbCanvas.width}×${fbCanvas.height} · single-threaded WASM core`;
+        }
       } else if (m.type === 'halted') {
         statusEl.textContent = 'halted';
         resetStartBtn();
@@ -334,6 +394,29 @@
       location.search = p.toString();
     });
   }
+  /* Guided tour: steps highlight page sections; purely host-side. */
+  const TOUR_STEPS = [
+    ['.display-card', 'This is the guest display: a real Linux 6.12 desktop (Term, Files, Editor, SysMon, Calc, Snake, Paint) rendered by the in-browser RV64GC emulator. Click to focus, then drag windows or open apps from the icons or the Menu button.'],
+    ['.term-card', 'The serial terminal is a real shell prompt (ttyS0). Try `uname -a`, `ls /root`, or `neofetch`. The guest sets its window size automatically.'],
+    ['.qbar', 'Quick commands run instantly in the guest shell — a fast way to explore /proc, processes and memory.'],
+    ['#missionsCard', 'Missions track first-time achievements on this page and award XP. Stop the VM to save a snapshot; your next visit restores it in about 2 seconds.'],
+  ];
+  let tourIdx = -1;
+  function tourShow(i) {
+    document.querySelectorAll('.tour-hl').forEach((e) => e.classList.remove('tour-hl'));
+    const card = document.getElementById('tourCard');
+    if (i < 0 || i >= TOUR_STEPS.length) { card.hidden = true; tourIdx = -1; return; }
+    tourIdx = i;
+    const [sel, text] = TOUR_STEPS[i];
+    document.querySelector(sel)?.classList.add('tour-hl');
+    document.getElementById('tourText').textContent = text;
+    document.getElementById('tourNext').textContent = i === TOUR_STEPS.length - 1 ? 'Finish' : 'Next';
+    card.hidden = false;
+  }
+  document.getElementById('btnTour')?.addEventListener('click', () => tourShow(0));
+  document.getElementById('tourNext')?.addEventListener('click', () => tourShow(tourIdx + 1));
+  document.getElementById('tourClose')?.addEventListener('click', () => tourShow(-1));
+
   btnStart.addEventListener('click', launch);
   btnReset.addEventListener('click', launch);
   let stopAfterSnapshot = false;

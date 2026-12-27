@@ -1,0 +1,23 @@
+#!/bin/sh
+# Minimal neofetch-style system summary for RV64GC WebOS (BusyBox sh).
+cat <<'EOF'
+   ____  _   _  ____   ____    ____
+  |  _ \| | | |/ ___| / ___|  / ___|
+  | |_) | | | | |    | |      \___ \
+  |  _ <| |_| | |___ | |___   ___) |
+  |_| \_|\___/ \____(_)____| |____/
+EOF
+mem=$(awk '/MemTotal/{t=$2}/MemAvailable/{a=$2}END{if(t>0)printf "%dMiB / %dMiB", (t-a)/1024, t/1024; else print "n/a"}' /proc/meminfo 2>/dev/null)
+up=$(awk '{printf "%d min", $1/60}' /proc/uptime 2>/dev/null)
+host=$(uname -n 2>/dev/null)
+[ -n "$host" ] || host="rv64gc-webos"
+echo "root@$host"
+echo "--------------"
+echo "OS:      Linux $(uname -r 2>/dev/null) RISC-V"
+echo "Host:    RV64GC WebOS (WASM emulator)"
+echo "Kernel:  $(uname -v 2>/dev/null)"
+echo "CPU:     RV64GC (RV64IMAFDC + Sv39)"
+echo "Memory:  $mem"
+echo "Uptime:  $up"
+echo "Shell:   /bin/sh (BusyBox)"
+echo "DE:      RV64GC WebOS guest desktop"
