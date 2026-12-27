@@ -93,7 +93,7 @@
       <span class="spec"><b>Sv39</b> MMU</span>
       <span class="spec"><b>Linux 6.12</b></span>
       <span class="spec"><b>3.77 MiB</b> boot</span>
-      <span class="spec"><b>640×480</b> simplefb</span>
+      <span class="spec"><b id="resSpec">640×480</b> simplefb</span>
     </div>
     </div>
   </header>
@@ -103,6 +103,12 @@
     <button id="btnReset" disabled>↺ Reset</button>
     <button id="btnStop" disabled>⏹ Stop</button>
     <button id="btnWipe" title="Delete saved VM snapshot (next boot will be cold)">Reset disk</button>
+    <label class="pill" style="display:inline-flex;gap:6px;align-items:center">Display
+      <select id="resSelect" aria-label="Display resolution">
+        <option value="640x480">640×480</option>
+        <option value="800x600">800×600</option>
+      </select>
+    </label>
     <span class="pill" id="statusText">idle — click Boot Linux</span>
     <span class="pill stats" id="statsText">0.0 MIPS</span>
   </div>
@@ -192,8 +198,9 @@
   const sendInput = (events) => { if (worker) worker.postMessage({ type: 'input', events }); };
   const canvasXY = (ev) => {
     const r = fbCanvas.getBoundingClientRect();
-    return [Math.max(0, Math.min(639, Math.round((ev.clientX - r.left) * 640 / r.width))),
-            Math.max(0, Math.min(479, Math.round((ev.clientY - r.top) * 480 / r.height)))];
+    const W = fbCanvas.width, H = fbCanvas.height;
+    return [Math.max(0, Math.min(W - 1, Math.round((ev.clientX - r.left) * W / r.width))),
+            Math.max(0, Math.min(H - 1, Math.round((ev.clientY - r.top) * H / r.height)))];
   };
   fbCanvas.addEventListener('pointermove', (ev) => {
     const [x, y] = canvasXY(ev);
@@ -266,7 +273,7 @@
           scheduleWinsizeSync();
         }
       } else if (m.type === 'fb') {
-        const band = new ImageData(new Uint8ClampedArray(m.data.buffer), 640, m.h ?? 480);
+        const band = new ImageData(new Uint8ClampedArray(m.data.buffer), fbCanvas.width, m.h ?? fbCanvas.height);
         fbCtx.putImageData(band, 0, m.y ?? 0);
       } else if (m.type === 'progress') {
         const bar = document.getElementById('loadBar');
@@ -277,6 +284,13 @@
       } else if (m.type === 'status') {
         statusEl.textContent = m.text;
       } else if (m.type === 'started') {
+        if (m.fbW && m.fbH) {
+          fbCanvas.width = m.fbW; fbCanvas.height = m.fbH;
+          fbCanvas.style.maxWidth = m.fbW + 'px';
+          fbCanvas.style.aspectRatio = `${m.fbW} / ${m.fbH}`;
+          const rs = document.getElementById('resSpec');
+          if (rs) rs.textContent = `${m.fbW}×${m.fbH}`;
+        }
         document.getElementById('loadBar').classList.remove('on');
         statusEl.textContent = m.restored
           ? `running — restored snapshot (${(m.totalBytes / 1048576).toFixed(2)} MiB loaded)`
@@ -296,18 +310,30 @@
       }
     };
 
+    const is800 = new URLSearchParams(location.search).get('res') === '800x600';
     worker.postMessage({
       type: 'start',
       config: {
         ramMb: 64,
+        fbWidth: is800 ? 800 : 640,
+        fbHeight: is800 ? 600 : 480,
         biosUrl: './assets/fw-shim.elf',
         kernelUrl: './assets/Image',
         initrdUrl: './assets/initramfs.cpio.gz',
-        dtbUrl: './assets/virt.dtb',
+        dtbUrl: is800 ? './assets/virt-800.dtb' : './assets/virt.dtb',
       },
     });
   }
 
+  const resSelect = document.getElementById('resSelect');
+  if (resSelect) {
+    resSelect.value = new URLSearchParams(location.search).get('res') === '800x600' ? '800x600' : '640x480';
+    resSelect.addEventListener('change', () => {
+      const p = new URLSearchParams(location.search);
+      p.set('res', resSelect.value);
+      location.search = p.toString();
+    });
+  }
   btnStart.addEventListener('click', launch);
   btnReset.addEventListener('click', launch);
   let stopAfterSnapshot = false;

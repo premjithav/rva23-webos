@@ -12,8 +12,7 @@ let lastWfi = 0;
 let snapKey = null;
 let silentTicks = 0;
 const FB_OFFSET = 0x03C00000;
-const FB_BYTES = 640 * 480 * 4;
-const FB_W = 640, FB_H = 480;
+let FB_W = 640, FB_H = 480, FB_BYTES = 640 * 480 * 4; // set from cfg at start (DTB must match)
 
 function heapU8() {
   return new Uint8Array(Module.wasmMemory.buffer);
@@ -97,6 +96,7 @@ async function startVm(cfg) {
     txBufPtr = Module._vm_alloc(8192);
   }
 
+  FB_W = cfg.fbWidth || 640; FB_H = cfg.fbHeight || 480; FB_BYTES = FB_W * FB_H * 4;
   const ramMb = cfg.ramMb || 64;
   if (Module._vm_init(ramMb) !== 0) throw new Error('vm_init failed');
 
@@ -126,7 +126,7 @@ async function startVm(cfg) {
     bootStartMs = performance.now();
     lastWfi = 0;
     running = true;
-    postMessage({ type: 'started', totalBytes: bios.length + kernel.length + initrd.length + dtb.length, restored: true });
+    postMessage({ type: 'started', totalBytes: bios.length + kernel.length + initrd.length + dtb.length, restored: true, fbW: FB_W, fbH: FB_H });
     tick();
     return;
   }
@@ -149,7 +149,7 @@ async function startVm(cfg) {
   bootStartMs = performance.now();
   lastWfi = 0;
   running = true;
-  postMessage({ type: 'started', totalBytes: bios.length + kernel.length + initrd.length + dtb.length });
+  postMessage({ type: 'started', totalBytes: bios.length + kernel.length + initrd.length + dtb.length, fbW: FB_W, fbH: FB_H });
   tick();
 }
 
