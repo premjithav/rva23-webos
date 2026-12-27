@@ -64,6 +64,9 @@
   #terminal .xterm-viewport::-webkit-scrollbar{width:8px;height:8px}
   #terminal .xterm-viewport::-webkit-scrollbar-thumb{background:#24365c;border-radius:4px}
   #terminal .xterm-viewport::-webkit-scrollbar-track{background:transparent}
+  .loadbar{height:4px;border-radius:2px;background:var(--surface-3);overflow:hidden;margin:-0.35rem 0 .9rem;opacity:0;transition:opacity .3s}
+  .loadbar.on{opacity:1}
+  .loadbar i{display:block;height:100%;width:0;background:linear-gradient(92deg,var(--accent),#9d7bff);transition:width .2s}
   .qbar{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;padding:.6rem .9rem;background:var(--surface-2);border-top:1px solid var(--line)}
   .qbar .lbl{font-family:var(--mono);font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.12em}
   .qcmd{font-family:var(--mono);font-size:.8rem;padding:.42rem .8rem;border-radius:999px;border:1px solid var(--line);background:var(--surface-3);color:var(--text);cursor:pointer}
@@ -102,6 +105,7 @@
     <span class="pill" id="statusText">idle — click Boot Linux</span>
     <span class="pill stats" id="statsText">0.0 MIPS</span>
   </div>
+  <div class="loadbar" id="loadBar" aria-hidden="true"><i id="loadFill"></i></div>
 
   <div class="grid">
     <section class="card display-card" aria-label="Guest display">
@@ -141,10 +145,31 @@
     const w = document.getElementById('terminal').clientWidth;
     if (!w) return;
     const cols = Math.max(52, Math.floor((w - 24) / 7.9));
-    if (term.cols !== cols) term.resize(cols, 24);
+    if (term.cols !== cols) { term.resize(cols, 24); scheduleWinsizeSync(); }
   }
   fitTerm();
   addEventListener('resize', fitTerm);
+
+  // Guest winsize sync: when the serial shell sits at a prompt, inject
+  // `stty cols N rows 24` so full-screen guest programs (top/vi) match
+  // the host terminal size. Guarded by prompt-tail detection so we
+  // never type into the middle of a user command.
+  let lastTxTail = '';
+  let winsizeTimer = null;
+  let initialWinsizeSent = false;
+  function scheduleWinsizeSync() {
+    if (winsizeTimer) clearTimeout(winsizeTimer);
+    winsizeTimer = setTimeout(sendWinsize, 700);
+  }
+  function sendWinsize() {
+    if (!worker) return;
+    if (!/[$#] $/.test(lastTxTail)) return;
+    const cols = term.cols;
+    if (!cols || cols === sendWinsize._lastCols) return;
+    sendWinsize._lastCols = cols;
+    const data = encoder.encode(`stty cols ${cols} rows 24\n`);
+    worker.postMessage({ type: 'rx', data }, [data.buffer]);
+  }
   const fbCanvas = document.getElementById('fbCanvas');
   const fbCtx = fbCanvas.getContext('2d');
 
@@ -224,12 +249,26 @@
     worker.onmessage = (ev) => {
       const m = ev.data;
       if (m.type === 'tx') {
-        term.write(decoder.decode(m.data, { stream: true }));
+        const text = decoder.decode(m.data, { stream: true });
+        term.write(text);
+        lastTxTail = (lastTxTail + text).slice(-300);
+        if (!initialWinsizeSent && lastTxTail.includes('~ #')) {
+          initialWinsizeSent = true;
+          scheduleWinsizeSync();
+        }
       } else if (m.type === 'fb') {
-        fbCtx.putImageData(new ImageData(new Uint8ClampedArray(m.data.buffer), 640, 480), 0, 0);
+        const band = new ImageData(new Uint8ClampedArray(m.data.buffer), 640, m.h ?? 480);
+        fbCtx.putImageData(band, 0, m.y ?? 0);
+      } else if (m.type === 'progress') {
+        const bar = document.getElementById('loadBar');
+        const fill = document.getElementById('loadFill');
+        bar.classList.add('on');
+        fill.style.width = m.pct + '%';
+        statusEl.textContent = `fetching ${m.label}… ${m.pct}%`;
       } else if (m.type === 'status') {
         statusEl.textContent = m.text;
       } else if (m.type === 'started') {
+        document.getElementById('loadBar').classList.remove('on');
         statusEl.textContent = `running (${(m.totalBytes / 1048576).toFixed(2)} MiB loaded)`;
         term.focus();
       } else if (m.type === 'stats') {
@@ -280,6 +319,10 @@
 
   window.__rvaTerm = term;
   window.__rvaReady = true;
+
+  // Auto-boot on page load so visitors immediately see the guest output
+  // (opt out with ?manual=1). The Boot button becomes disabled+Running.
+  if (!new URLSearchParams(location.search).has('manual')) btnStart.click();
 </script>
 </body>
 </html>
